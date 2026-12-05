@@ -878,3 +878,153 @@ select:focus {
   padding: 0.35rem 0.7rem;
   border-radius: 8px;
 }
+
+/* Edicao e reenvio de solicitacao rejeitada */
+.panel-editing {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+}
+
+.list-card-editing {
+  border-color: var(--primary);
+  background: #f0fdfa;
+}
+
+.panel-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.panel-title-row h2 {
+  margin: 0;
+}
+
+.btn-sm {
+  padding: 0.42rem 0.78rem;
+  font-size: 0.84rem;
+}
+
+.rejection-box-banner {
+  margin-top: 0;
+  margin-bottom: 1rem;
+}
+
+.rejection-subhint {
+  margin-top: 0.25rem;
+  font-size: 0.82rem;
+  color: #7f1d1d;
+}
+
+.alert-warning {
+  background: var(--warning-bg);
+  color: var(--warning);
+  border: 1px solid #fde68a;
+}
+
+.list-card-actions {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Chat / Historico de mensagens da moderacao */
+.chat-box {
+  margin-top: 0.85rem;
+  padding: 0.85rem;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.chat-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.6rem;
+  font-size: 0.86rem;
+  color: var(--text);
+}
+
+.btn-link-refresh {
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-link-refresh:hover {
+  text-decoration: underline;
+}
+
+.chat-alert {
+  padding: 0.5rem 0.7rem;
+  font-size: 0.82rem;
+  margin-bottom: 0.6rem;
+}
+
+.chat-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 220px;
+  overflow-y: auto;
+  margin-bottom: 0.65rem;
+  padding-right: 0.2rem;
+}
+
+.chat-empty {
+  font-size: 0.84rem;
+  color: var(--muted);
+  text-align: center;
+  padding: 0.85rem 0.5rem;
+}
+
+.chat-bubble {
+  padding: 0.55rem 0.75rem;
+  border-radius: 9px;
+  font-size: 0.88rem;
+  border: 1px solid var(--border);
+}
+
+.chat-bubble-user {
+  background: #ffffff;
+}
+
+.chat-bubble-admin {
+  background: #f0fdfa;
+  border-color: #99f6e4;
+}
+
+.chat-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+
+.chat-text {
+  margin: 0;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.chat-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.moderation-chat-slot {
+  grid-column: 1 / -1;
+}

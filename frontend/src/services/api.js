@@ -88,6 +88,16 @@ export const api = {
     request(`/api/empreendedores/meus${buildQuery(params)}`, { auth: true }),
   criarEmpreendedor: (payload) =>
     request('/api/empreendedores', { method: 'POST', body: payload, auth: true }),
+  atualizarEmpreendedor: (id, payload) =>
+    request(`/api/empreendedores/${id}`, { method: 'PUT', body: payload, auth: true }),
+  listarMensagensModeracao: (empreendedorId) =>
+    request(`/api/empreendedores/${empreendedorId}/mensagens`, { auth: true }),
+  enviarMensagemModeracao: (empreendedorId, conteudo) =>
+    request(`/api/empreendedores/${empreendedorId}/mensagens`, {
+      method: 'POST',
+      body: { conteudo },
+      auth: true
+    }),
 
   // Servicos e Cursos
   listarServicos: (params) =>

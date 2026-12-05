@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../services/api';
 import {
   buildInstagramLink,
@@ -6,6 +6,7 @@ import {
   sanitizeExternalUrl,
   TIPO_ATENDIMENTO_OPTIONS
 } from '../utils/contactHelpers';
+import { ChatModeracao } from './ChatModeracao';
 import { Pagination } from './Pagination';
 
 const INITIAL_FORM = {
@@ -28,6 +29,8 @@ function statusBadgeClass(status) {
 
 export function MeusNegocios() {
   const [form, setForm] = useState(INITIAL_FORM);
+  const [editando, setEditando] = useState(null);
+  const [chatAbertoId, setChatAbertoId] = useState(null);
   const [page, setPage] = useState(0);
   const [dados, setDados] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
   const [loading, setLoading] = useState(true);
@@ -35,6 +38,7 @@ export function MeusNegocios() {
   const [erro, setErro] = useState('');
   const [camposErro, setCamposErro] = useState(null);
   const [sucesso, setSucesso] = useState('');
+  const formPanelRef = useRef(null);
 
   const carregar = useCallback(async (paginaAtual) => {
     setLoading(true);
@@ -53,6 +57,34 @@ export function MeusNegocios() {
     carregar(page);
   }, [carregar, page]);
 
+  function iniciarEdicao(emp) {
+    setErro('');
+    setCamposErro(null);
+    setSucesso('');
+    setEditando(emp);
+    setForm({
+      nome: emp.nome || '',
+      nomeNegocio: emp.nomeNegocio || '',
+      ramoAtuacao: emp.ramoAtuacao || '',
+      telefone: emp.telefone || '',
+      email: emp.email || '',
+      localizacao: emp.localizacao || 'Niterói - RJ',
+      tipoAtendimento: emp.tipoAtendimento || 'PRESENCIAL',
+      instagram: emp.instagram || '',
+      sitePortfolio: emp.sitePortfolio || ''
+    });
+    if (formPanelRef.current) {
+      formPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function cancelarEdicao() {
+    setEditando(null);
+    setForm(INITIAL_FORM);
+    setErro('');
+    setCamposErro(null);
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setSaving(true);
@@ -66,15 +98,28 @@ export function MeusNegocios() {
         instagram: form.instagram.trim() || null,
         sitePortfolio: form.sitePortfolio.trim() || null
       };
-      const criado = await api.criarEmpreendedor(payload);
-      setForm(INITIAL_FORM);
-      setSucesso(
-        criado.status === 'APROVADO'
-          ? `Negócio "${criado.nomeNegocio}" publicado no mural!`
-          : `Negócio "${criado.nomeNegocio}" enviado para moderação (status: PENDENTE).`
-      );
-      setPage(0);
-      await carregar(0);
+
+      if (editando) {
+        const atualizado = await api.atualizarEmpreendedor(editando.id, payload);
+        setEditando(null);
+        setForm(INITIAL_FORM);
+        setSucesso(
+          atualizado.status === 'APROVADO'
+            ? `Negócio "${atualizado.nomeNegocio}" atualizado e publicado no mural!`
+            : `Alterações em "${atualizado.nomeNegocio}" enviadas para nova análise (status: PENDENTE).`
+        );
+        await carregar(page);
+      } else {
+        const criado = await api.criarEmpreendedor(payload);
+        setForm(INITIAL_FORM);
+        setSucesso(
+          criado.status === 'APROVADO'
+            ? `Negócio "${criado.nomeNegocio}" publicado no mural!`
+            : `Negócio "${criado.nomeNegocio}" enviado para moderação (status: PENDENTE).`
+        );
+        setPage(0);
+        await carregar(0);
+      }
     } catch (err) {
       setErro(err.message);
       setCamposErro(err.campos || null);
@@ -96,8 +141,41 @@ export function MeusNegocios() {
       </div>
 
       <div className="two-col-layout">
-        <div className="panel">
-          <h2>Cadastrar novo negócio</h2>
+        <div
+          ref={formPanelRef}
+          className={editando ? 'panel panel-editing' : 'panel'}
+        >
+          <div className="panel-title-row">
+            <h2>
+              {editando
+                ? `Editando: ${editando.nomeNegocio}`
+                : 'Cadastrar novo negócio'}
+            </h2>
+            {editando && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={cancelarEdicao}
+              >
+                Cancelar
+              </button>
+            )}
+          </div>
+
+          {editando?.status === 'REJEITADO' && editando.motivoRejeicao && (
+            <div className="rejection-box rejection-box-banner">
+              <strong>Motivo da recusa anterior:</strong> {editando.motivoRejeicao}
+              <div className="rejection-subhint">
+                Corrija os dados abaixo e reenvie nesta mesma solicitação.
+              </div>
+            </div>
+          )}
+
+          {editando && editando.status === 'APROVADO' && (
+            <div className="alert alert-warning">
+              Ao salvar alterações, o cadastro volta para <strong>PENDENTE</strong> até nova revisão do administrador.
+            </div>
+          )}
 
           {sucesso && <div className="alert alert-success">{sucesso}</div>}
           {erro && (
@@ -208,9 +286,25 @@ export function MeusNegocios() {
               />
             </label>
 
-            <button type="submit" className="btn btn-primary btn-full" disabled={saving}>
-              {saving ? 'Enviando...' : 'Enviar para moderação'}
-            </button>
+            <div className="card-actions-row">
+              <button type="submit" className="btn btn-primary btn-full" disabled={saving}>
+                {saving
+                  ? 'Enviando...'
+                  : editando
+                    ? 'Salvar e reenviar para moderação'
+                    : 'Enviar para moderação'}
+              </button>
+              {editando && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-full"
+                  disabled={saving}
+                  onClick={cancelarEdicao}
+                >
+                  Cancelar edição
+                </button>
+              )}
+            </div>
           </form>
         </div>
 
@@ -226,9 +320,13 @@ export function MeusNegocios() {
                 {dados.content.map((emp) => {
                   const insta = buildInstagramLink(emp.instagram);
                   const siteUrl = sanitizeExternalUrl(emp.sitePortfolio);
+                  const emEdicao = editando?.id === emp.id;
 
                   return (
-                    <article key={emp.id} className="list-card">
+                    <article
+                      key={emp.id}
+                      className={emEdicao ? 'list-card list-card-editing' : 'list-card'}
+                    >
                       <div className="card-top">
                         <strong>{emp.nomeNegocio}</strong>
                         <span className={statusBadgeClass(emp.status)}>{emp.status}</span>
@@ -267,6 +365,36 @@ export function MeusNegocios() {
                         <div className="rejection-box">
                           <strong>Motivo da rejeição:</strong> {emp.motivoRejeicao}
                         </div>
+                      )}
+                      <div className="list-card-actions">
+                        <button
+                          type="button"
+                          className={
+                            emp.status === 'REJEITADO'
+                              ? 'btn btn-primary btn-sm'
+                              : 'btn btn-secondary btn-sm'
+                          }
+                          onClick={() => iniciarEdicao(emp)}
+                        >
+                          {emp.status === 'REJEITADO'
+                            ? 'Corrigir e reenviar'
+                            : 'Editar cadastro'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() =>
+                            setChatAbertoId(chatAbertoId === emp.id ? null : emp.id)
+                          }
+                        >
+                          {chatAbertoId === emp.id ? 'Fechar mensagens' : 'Mensagens com admin'}
+                        </button>
+                      </div>
+                      {chatAbertoId === emp.id && (
+                        <ChatModeracao
+                          empreendedorId={emp.id}
+                          placeholder="Tire dúvidas ou envie esclarecimentos para a moderação..."
+                        />
                       )}
                     </article>
                   );

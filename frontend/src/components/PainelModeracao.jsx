@@ -5,6 +5,7 @@ import {
   formatTipoAtendimento,
   sanitizeExternalUrl
 } from '../utils/contactHelpers';
+import { ChatModeracao } from './ChatModeracao';
 import { Pagination } from './Pagination';
 
 const STATUS_TABS = [
@@ -25,6 +26,7 @@ export function PainelModeracao() {
   const [feedback, setFeedback] = useState('');
   const [motivos, setMotivos] = useState({});
   const [rejeitandoId, setRejeitandoId] = useState(null);
+  const [chatAbertoId, setChatAbertoId] = useState(null);
   const [processandoId, setProcessandoId] = useState(null);
 
   const carregar = useCallback(async () => {
@@ -208,6 +210,15 @@ export function PainelModeracao() {
                   </div>
 
                   <div className="moderation-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() =>
+                        setChatAbertoId(chatAbertoId === emp.id ? null : emp.id)
+                      }
+                    >
+                      {chatAbertoId === emp.id ? 'Fechar chat' : 'Mensagens'}
+                    </button>
                     {emp.status !== 'APROVADO' && (
                       <button
                         type="button"
@@ -249,6 +260,15 @@ export function PainelModeracao() {
                       >
                         Confirmar rejeição
                       </button>
+                    </div>
+                  )}
+
+                  {chatAbertoId === emp.id && (
+                    <div className="moderation-chat-slot">
+                      <ChatModeracao
+                        empreendedorId={emp.id}
+                        placeholder="Solicite ajustes ou responda ao empreendedor..."
+                      />
                     </div>
                   )}
                 </article>
