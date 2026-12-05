@@ -2,11 +2,13 @@ package com.transformafuturos.impulsolocal.service;
 
 import com.transformafuturos.impulsolocal.dto.ServicoRequest;
 import com.transformafuturos.impulsolocal.dto.ServicoResponse;
+import com.transformafuturos.impulsolocal.exception.AcessoNegadoException;
 import com.transformafuturos.impulsolocal.exception.RecursoNaoEncontradoException;
 import com.transformafuturos.impulsolocal.model.Empreendedor;
 import com.transformafuturos.impulsolocal.model.Servico;
 import com.transformafuturos.impulsolocal.repository.EmpreendedorRepository;
 import com.transformafuturos.impulsolocal.repository.ServicoRepository;
+import com.transformafuturos.impulsolocal.security.ContextoAutenticacao;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,13 +19,16 @@ public class ServicoService {
 
     private final ServicoRepository servicoRepository;
     private final EmpreendedorRepository empreendedorRepository;
+    private final ContextoAutenticacao contextoAutenticacao;
 
     public ServicoService(
             ServicoRepository servicoRepository,
-            EmpreendedorRepository empreendedorRepository
+            EmpreendedorRepository empreendedorRepository,
+            ContextoAutenticacao contextoAutenticacao
     ) {
         this.servicoRepository = servicoRepository;
         this.empreendedorRepository = empreendedorRepository;
+        this.contextoAutenticacao = contextoAutenticacao;
     }
 
     @Transactional(readOnly = true)
@@ -45,8 +50,10 @@ public class ServicoService {
 
     @Transactional
     public ServicoResponse criar(ServicoRequest request) {
-        Empreendedor empreendedor = empreendedorRepository.findById(request.empreendedorId())
+        Empreendedor empreendedor = empreendedorRepository.buscarPorIdComUsuario(request.empreendedorId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor informado não encontrado."));
+
+        validarPropriedade(empreendedor, "Você só pode cadastrar serviços para um empreendedor de sua propriedade.");
 
         Servico servico = new Servico();
         aplicarDados(servico, request, empreendedor);
@@ -60,8 +67,12 @@ public class ServicoService {
         Servico servico = servicoRepository.buscarPorIdComEmpreendedor(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Serviço não encontrado."));
 
-        Empreendedor empreendedor = empreendedorRepository.findById(request.empreendedorId())
+        validarPropriedade(servico.getEmpreendedor(), "Você não tem permissão para alterar este serviço.");
+
+        Empreendedor empreendedor = empreendedorRepository.buscarPorIdComUsuario(request.empreendedorId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor informado não encontrado."));
+
+        validarPropriedade(empreendedor, "Você não tem permissão para vincular este serviço a outro empreendedor.");
 
         aplicarDados(servico, request, empreendedor);
 
@@ -71,10 +82,19 @@ public class ServicoService {
 
     @Transactional
     public void deletar(Long id) {
-        if (!servicoRepository.existsById(id)) {
-            throw new RecursoNaoEncontradoException("Serviço não encontrado.");
+        Servico servico = servicoRepository.buscarPorIdComEmpreendedor(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Serviço não encontrado."));
+
+        validarPropriedade(servico.getEmpreendedor(), "Você não tem permissão para excluir este serviço.");
+
+        servicoRepository.delete(servico);
+    }
+
+    private void validarPropriedade(Empreendedor empreendedor, String mensagemErro) {
+        Long donoId = empreendedor.getUsuario() != null ? empreendedor.getUsuario().getId() : null;
+        if (!contextoAutenticacao.podeGerenciar(donoId)) {
+            throw new AcessoNegadoException(mensagemErro);
         }
-        servicoRepository.deleteById(id);
     }
 
     private void aplicarDados(Servico entity, ServicoRequest request, Empreendedor empreendedor) {

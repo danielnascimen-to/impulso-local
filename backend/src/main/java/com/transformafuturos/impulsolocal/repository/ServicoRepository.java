@@ -24,7 +24,8 @@ public interface ServicoRepository extends JpaRepository<Servico, Long> {
 
     @Query("""
             SELECT s FROM Servico s
-            JOIN FETCH s.empreendedor
+            JOIN FETCH s.empreendedor e
+            LEFT JOIN FETCH e.usuario
             WHERE s.id = :id
             """)
     Optional<Servico> buscarPorIdComEmpreendedor(@Param("id") Long id);

@@ -2,9 +2,16 @@ package com.transformafuturos.impulsolocal.service;
 
 import com.transformafuturos.impulsolocal.dto.EmpreendedorRequest;
 import com.transformafuturos.impulsolocal.dto.EmpreendedorResponse;
+import com.transformafuturos.impulsolocal.exception.AcessoNegadoException;
+import com.transformafuturos.impulsolocal.exception.ConflitoException;
+import com.transformafuturos.impulsolocal.exception.CredenciaisInvalidasException;
 import com.transformafuturos.impulsolocal.exception.RecursoNaoEncontradoException;
 import com.transformafuturos.impulsolocal.model.Empreendedor;
+import com.transformafuturos.impulsolocal.model.Usuario;
 import com.transformafuturos.impulsolocal.repository.EmpreendedorRepository;
+import com.transformafuturos.impulsolocal.repository.UsuarioRepository;
+import com.transformafuturos.impulsolocal.security.ContextoAutenticacao;
+import com.transformafuturos.impulsolocal.security.UsuarioPrincipal;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,9 +21,17 @@ import java.util.List;
 public class EmpreendedorService {
 
     private final EmpreendedorRepository repository;
+    private final UsuarioRepository usuarioRepository;
+    private final ContextoAutenticacao contextoAutenticacao;
 
-    public EmpreendedorService(EmpreendedorRepository repository) {
+    public EmpreendedorService(
+            EmpreendedorRepository repository,
+            UsuarioRepository usuarioRepository,
+            ContextoAutenticacao contextoAutenticacao
+    ) {
         this.repository = repository;
+        this.usuarioRepository = usuarioRepository;
+        this.contextoAutenticacao = contextoAutenticacao;
     }
 
     @Transactional(readOnly = true)
@@ -26,53 +41,79 @@ public class EmpreendedorService {
 
         return repository.buscarComFiltros(filtroRamo, filtroLocalizacao)
                 .stream()
-                .map(EmpreendedorResponse::fromEntity)
+                .map(this::toResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public EmpreendedorResponse buscarPorId(Long id) {
-        Empreendedor empreendedor = repository.findById(id)
+        Empreendedor empreendedor = repository.buscarPorIdComUsuario(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor não encontrado."));
-        return EmpreendedorResponse.fromEntity(empreendedor);
+        return toResponse(empreendedor);
     }
 
     @Transactional
     public EmpreendedorResponse criar(EmpreendedorRequest request) {
+        UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
+                .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
+
         String email = request.email().trim().toLowerCase();
         if (repository.existsByEmailIgnoreCase(email)) {
-            throw new IllegalArgumentException("Já existe um empreendedor cadastrado com este e-mail.");
+            throw new ConflitoException("Já existe um empreendedor cadastrado com este e-mail.");
         }
+
+        Usuario dono = usuarioRepository.findById(principal.getId())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário autenticado não encontrado."));
 
         Empreendedor empreendedor = new Empreendedor();
         aplicarDados(empreendedor, request, email);
+        empreendedor.setUsuario(dono);
 
         Empreendedor salvo = repository.save(empreendedor);
-        return EmpreendedorResponse.fromEntity(salvo);
+        return EmpreendedorResponse.fromEntity(salvo, true);
     }
 
     @Transactional
     public EmpreendedorResponse atualizar(Long id, EmpreendedorRequest request) {
-        Empreendedor empreendedor = repository.findById(id)
+        Empreendedor empreendedor = repository.buscarPorIdComUsuario(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor não encontrado."));
+
+        validarPropriedade(empreendedor, "Você não tem permissão para alterar este empreendedor.");
 
         String email = request.email().trim().toLowerCase();
         if (repository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
-            throw new IllegalArgumentException("Já existe outro empreendedor cadastrado com este e-mail.");
+            throw new ConflitoException("Já existe outro empreendedor cadastrado com este e-mail.");
         }
 
         aplicarDados(empreendedor, request, email);
 
         Empreendedor atualizado = repository.save(empreendedor);
-        return EmpreendedorResponse.fromEntity(atualizado);
+        return EmpreendedorResponse.fromEntity(atualizado, true);
     }
 
     @Transactional
     public void deletar(Long id) {
-        if (!repository.existsById(id)) {
-            throw new RecursoNaoEncontradoException("Empreendedor não encontrado.");
+        Empreendedor empreendedor = repository.buscarPorIdComUsuario(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor não encontrado."));
+
+        validarPropriedade(empreendedor, "Você não tem permissão para excluir este empreendedor.");
+
+        repository.delete(empreendedor);
+    }
+
+    private EmpreendedorResponse toResponse(Empreendedor e) {
+        boolean podeVerEmail = contextoAutenticacao.podeVerEmailCompleto(extrairDonoId(e));
+        return EmpreendedorResponse.fromEntity(e, podeVerEmail);
+    }
+
+    private void validarPropriedade(Empreendedor empreendedor, String mensagemErro) {
+        if (!contextoAutenticacao.podeGerenciar(extrairDonoId(empreendedor))) {
+            throw new AcessoNegadoException(mensagemErro);
         }
-        repository.deleteById(id);
+    }
+
+    private Long extrairDonoId(Empreendedor empreendedor) {
+        return empreendedor.getUsuario() != null ? empreendedor.getUsuario().getId() : null;
     }
 
     private void aplicarDados(Empreendedor entity, EmpreendedorRequest request, String emailNormalizado) {

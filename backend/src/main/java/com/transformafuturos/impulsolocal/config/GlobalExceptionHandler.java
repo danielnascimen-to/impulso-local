@@ -1,5 +1,8 @@
 package com.transformafuturos.impulsolocal.config;
 
+import com.transformafuturos.impulsolocal.exception.AcessoNegadoException;
+import com.transformafuturos.impulsolocal.exception.ConflitoException;
+import com.transformafuturos.impulsolocal.exception.CredenciaisInvalidasException;
 import com.transformafuturos.impulsolocal.exception.RecursoNaoEncontradoException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -7,6 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -50,6 +54,21 @@ public class GlobalExceptionHandler {
                 .body(Map.of("erro", "Método HTTP não permitido para esta rota."));
     }
 
+    @ExceptionHandler(CredenciaisInvalidasException.class)
+    public ResponseEntity<?> handleCredenciaisInvalidas(CredenciaisInvalidasException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("erro", ex.getMessage()));
+    }
+
+    @ExceptionHandler({AcessoNegadoException.class, AccessDeniedException.class})
+    public ResponseEntity<?> handleAcessoNegado(Exception ex) {
+        String mensagem = ex instanceof AcessoNegadoException
+                ? ex.getMessage()
+                : "Você não tem permissão para executar esta ação.";
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("erro", mensagem));
+    }
+
     @ExceptionHandler(RecursoNaoEncontradoException.class)
     public ResponseEntity<?> handleRecursoNaoEncontrado(RecursoNaoEncontradoException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -62,9 +81,15 @@ public class GlobalExceptionHandler {
                 .body(Map.of("erro", "Recurso não encontrado."));
     }
 
+    @ExceptionHandler(ConflitoException.class)
+    public ResponseEntity<?> handleConflito(ConflitoException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("erro", ex.getMessage()));
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<?> handleIntegridade(DataIntegrityViolationException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Map.of("erro", "Dados inválidos ou duplicados (verifique e-mail ou relacionamentos)."));
     }
 
