@@ -1,4 +1,4 @@
-export function normalizeText(value) {
+export function normalizeText(value?: string | null): string {
   return String(value || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -6,9 +6,9 @@ export function normalizeText(value) {
     .trim();
 }
 
-export function mergeUnique(...lists) {
-  const seen = new Set();
-  const result = [];
+export function mergeUnique(...lists: Array<Array<string | null | undefined> | undefined>): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
 
   for (const list of lists) {
     for (const item of list || []) {
@@ -25,14 +25,14 @@ export function mergeUnique(...lists) {
   return result;
 }
 
-export function filterSuggestions(options, query, limit = 8) {
+export function filterSuggestions(options: string[], query: string, limit = 8): string[] {
   const term = normalizeText(query);
   if (!term) {
     return options.slice(0, limit);
   }
 
-  const startsWith = [];
-  const includes = [];
+  const startsWith: string[] = [];
+  const includes: string[] = [];
 
   for (const option of options) {
     const normalized = normalizeText(option);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api } from '../services/api';
+import { api, getErrorMessage } from '../services/api';
+import type { Curso, PaginaResponse } from '../types/api';
 import { mergeUnique } from '../utils/filterHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
 import { Pagination } from './Pagination';
@@ -18,7 +19,12 @@ export function CatalogoCursos() {
   const [categoria, setCategoria] = useState('');
   const [filtros, setFiltros] = useState({ busca: '', categoria: '' });
   const [page, setPage] = useState(0);
-  const [dados, setDados] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [dados, setDados] = useState<PaginaResponse<Curso>>({
+    content: [],
+    page: 0,
+    totalPages: 0,
+    totalElements: 0
+  });
   const [sugestoes, setSugestoes] = useState({
     busca: CATEGORIAS_CURSO_SUGERIDAS,
     categoria: CATEGORIAS_CURSO_SUGERIDAS
@@ -74,7 +80,7 @@ export function CatalogoCursos() {
         if (ativo) setDados(res);
       })
       .catch((err) => {
-        if (ativo) setErro(err.message);
+        if (ativo) setErro(getErrorMessage(err));
       })
       .finally(() => {
         if (ativo) setLoading(false);
@@ -85,7 +91,7 @@ export function CatalogoCursos() {
     };
   }, [filtros, page]);
 
-  function aplicarImediato(proximo) {
+  function aplicarImediato(proximo: { busca: string; categoria: string }) {
     setPage(0);
     setFiltros(proximo);
   }

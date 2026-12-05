@@ -1,5 +1,17 @@
 import { useAuth } from '../context/useAuth';
+import type { NotificacaoItem } from '../types/api';
+import type { AppTab } from '../utils/routeHelpers';
 import { NotificationBell } from './NotificationBell';
+
+interface NavbarProps {
+  activeTab: AppTab;
+  onChangeTab: (tab: AppTab) => void;
+  onOpenAuth: () => void;
+  notifications?: NotificacaoItem[];
+  unreadCount?: number;
+  onSelectNotification?: (item: NotificacaoItem) => void;
+  onMarkAllRead?: () => void;
+}
 
 export function Navbar({
   activeTab,
@@ -9,7 +21,7 @@ export function Navbar({
   unreadCount = 0,
   onSelectNotification,
   onMarkAllRead
-}) {
+}: NavbarProps) {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
 
   return (
@@ -89,7 +101,7 @@ export function Navbar({
                 onMarkAllRead={onMarkAllRead}
               />
               <div className="user-pill">
-                <span className="user-name">{user.nome}</span>
+                <span className="user-name">{user?.nome}</span>
                 {isAdmin && <span className="badge badge-admin">ADMIN</span>}
               </div>
               <button

@@ -1,16 +1,31 @@
-export const TIPO_ATENDIMENTO_OPTIONS = [
+import type { TipoAtendimento } from '../types/api';
+
+export interface TipoAtendimentoOption {
+  value: TipoAtendimento;
+  label: string;
+}
+
+export interface InstagramLink {
+  handle: string;
+  url: string;
+}
+
+export const TIPO_ATENDIMENTO_OPTIONS: TipoAtendimentoOption[] = [
   { value: 'PRESENCIAL', label: 'Presencial' },
   { value: 'DOMICILIO', label: 'Em domicílio' },
   { value: 'ONLINE', label: 'Online' },
   { value: 'HIBRIDO', label: 'Híbrido (Presencial + Online)' }
 ];
 
-export function formatTipoAtendimento(tipo) {
+export function formatTipoAtendimento(tipo?: TipoAtendimento | string | null): string {
   const found = TIPO_ATENDIMENTO_OPTIONS.find((opt) => opt.value === tipo);
   return found ? found.label : 'Presencial';
 }
 
-export function buildWhatsAppUrl(telefone, nomeNegocio) {
+export function buildWhatsAppUrl(
+  telefone?: string | null,
+  nomeNegocio?: string | null
+): string | null {
   const digits = String(telefone || '').replace(/\D/g, '');
   if (digits.length < 10) return null;
 
@@ -21,7 +36,7 @@ export function buildWhatsAppUrl(telefone, nomeNegocio) {
   return `https://wa.me/${numeroComDdi}?text=${encodeURIComponent(mensagem)}`;
 }
 
-export function buildInstagramLink(instagram) {
+export function buildInstagramLink(instagram?: string | null): InstagramLink | null {
   if (!instagram) return null;
   const clean = String(instagram)
     .trim()
@@ -37,7 +52,7 @@ export function buildInstagramLink(instagram) {
   };
 }
 
-export function sanitizeExternalUrl(rawUrl) {
+export function sanitizeExternalUrl(rawUrl?: string | null): string | null {
   if (!rawUrl || !String(rawUrl).trim()) return null;
   try {
     const parsed = new URL(String(rawUrl).trim());

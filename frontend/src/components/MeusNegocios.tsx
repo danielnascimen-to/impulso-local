@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../services/api';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { api, ApiError, getErrorMessage } from '../services/api';
+import type {
+  Empreendedor,
+  EmpreendedorPayload,
+  NotificacaoItem,
+  PaginaResponse,
+  StatusModeracao,
+  TipoAtendimento
+} from '../types/api';
 import {
   buildInstagramLink,
   formatTipoAtendimento,
@@ -9,7 +17,19 @@ import {
 import { ChatModeracao } from './ChatModeracao';
 import { Pagination } from './Pagination';
 
-const INITIAL_FORM = {
+interface EmpreendedorFormState {
+  nome: string;
+  nomeNegocio: string;
+  ramoAtuacao: string;
+  telefone: string;
+  email: string;
+  localizacao: string;
+  tipoAtendimento: TipoAtendimento;
+  instagram: string;
+  sitePortfolio: string;
+}
+
+const INITIAL_FORM: EmpreendedorFormState = {
   nome: '',
   nomeNegocio: '',
   ramoAtuacao: '',
@@ -21,33 +41,50 @@ const INITIAL_FORM = {
   sitePortfolio: ''
 };
 
-function statusBadgeClass(status) {
+function statusBadgeClass(status: StatusModeracao): string {
   if (status === 'APROVADO') return 'badge badge-approved';
   if (status === 'REJEITADO') return 'badge badge-rejected';
   return 'badge badge-pending';
 }
 
-export function MeusNegocios({ unreadMap = {}, onMarcarLida, chatInicialId, onConsumeChatInicial }) {
-  const [form, setForm] = useState(INITIAL_FORM);
-  const [editando, setEditando] = useState(null);
-  const [chatAbertoId, setChatAbertoId] = useState(null);
+interface MeusNegociosProps {
+  unreadMap?: Record<number, NotificacaoItem>;
+  onMarcarLida?: (empreendedorId: number, ultimaMensagemId: number) => void;
+  chatInicialId?: number | null;
+  onConsumeChatInicial?: () => void;
+}
+
+export function MeusNegocios({
+  unreadMap = {},
+  onMarcarLida,
+  chatInicialId,
+  onConsumeChatInicial
+}: MeusNegociosProps) {
+  const [form, setForm] = useState<EmpreendedorFormState>(INITIAL_FORM);
+  const [editando, setEditando] = useState<Empreendedor | null>(null);
+  const [chatAbertoId, setChatAbertoId] = useState<number | null>(null);
   const [page, setPage] = useState(0);
-  const [dados, setDados] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [dados, setDados] = useState<PaginaResponse<Empreendedor>>({
+    content: [],
+    page: 0,
+    totalPages: 0,
+    totalElements: 0
+  });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [erro, setErro] = useState('');
-  const [camposErro, setCamposErro] = useState(null);
+  const [camposErro, setCamposErro] = useState<Record<string, string> | null>(null);
   const [sucesso, setSucesso] = useState('');
-  const formPanelRef = useRef(null);
+  const formPanelRef = useRef<HTMLDivElement | null>(null);
 
-  const carregar = useCallback(async (paginaAtual) => {
+  const carregar = useCallback(async (paginaAtual: number) => {
     setLoading(true);
     setErro('');
     try {
       const res = await api.listarMeusEmpreendedores({ page: paginaAtual, size: 12 });
       setDados(res);
     } catch (err) {
-      setErro(err.message);
+      setErro(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -64,7 +101,7 @@ export function MeusNegocios({ unreadMap = {}, onMarcarLida, chatInicialId, onCo
     }
   }, [chatInicialId, onConsumeChatInicial]);
 
-  function iniciarEdicao(emp) {
+  function iniciarEdicao(emp: Empreendedor) {
     setErro('');
     setCamposErro(null);
     setSucesso('');
@@ -92,7 +129,7 @@ export function MeusNegocios({ unreadMap = {}, onMarcarLida, chatInicialId, onCo
     setCamposErro(null);
   }
 
-  async function handleSubmit(e) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSaving(true);
     setErro('');
@@ -100,7 +137,7 @@ export function MeusNegocios({ unreadMap = {}, onMarcarLida, chatInicialId, onCo
     setSucesso('');
 
     try {
-      const payload = {
+      const payload: EmpreendedorPayload = {
         ...form,
         instagram: form.instagram.trim() || null,
         sitePortfolio: form.sitePortfolio.trim() || null
@@ -128,8 +165,8 @@ export function MeusNegocios({ unreadMap = {}, onMarcarLida, chatInicialId, onCo
         await carregar(0);
       }
     } catch (err) {
-      setErro(err.message);
-      setCamposErro(err.campos || null);
+      setErro(getErrorMessage(err));
+      setCamposErro(err instanceof ApiError ? err.campos : null);
     } finally {
       setSaving(false);
     }
@@ -232,7 +269,9 @@ export function MeusNegocios({ unreadMap = {}, onMarcarLida, chatInicialId, onCo
               Tipo de atendimento
               <select
                 value={form.tipoAtendimento}
-                onChange={(e) => setForm({ ...form, tipoAtendimento: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, tipoAtendimento: e.target.value as TipoAtendimento })
+                }
               >
                 {TIPO_ATENDIMENTO_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>

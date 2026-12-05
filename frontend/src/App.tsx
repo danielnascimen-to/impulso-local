@@ -11,10 +11,11 @@ import { PainelModeracao } from './components/PainelModeracao';
 import { PainelUsuariosAdmin } from './components/PainelUsuariosAdmin';
 import { AuthModal } from './components/AuthModal';
 import { api } from './services/api';
-import { pathToTab, TAB_TO_PATH } from './utils/routeHelpers';
+import type { EmpreendedorFiltro, MuralState, NotificacaoItem } from './types/api';
+import { pathToTab, TAB_TO_PATH, type AppTab } from './utils/routeHelpers';
 
 const MURAL_STORAGE_KEY = 'impulso_local_mural_state';
-const INITIAL_MURAL_STATE = {
+const INITIAL_MURAL_STATE: MuralState = {
   busca: '',
   ramo: '',
   localizacao: '',
@@ -22,11 +23,11 @@ const INITIAL_MURAL_STATE = {
   page: 0
 };
 
-function loadInitialMuralState() {
+function loadInitialMuralState(): MuralState {
   try {
     const raw = sessionStorage.getItem(MURAL_STORAGE_KEY);
     if (!raw) return INITIAL_MURAL_STATE;
-    return { ...INITIAL_MURAL_STATE, ...JSON.parse(raw) };
+    return { ...INITIAL_MURAL_STATE, ...(JSON.parse(raw) as Partial<MuralState>) };
   } catch {
     return INITIAL_MURAL_STATE;
   }
@@ -34,12 +35,14 @@ function loadInitialMuralState() {
 
 function AppContent() {
   const { user, isAuthenticated, isAdmin, loading } = useAuth();
-  const [activeTab, setActiveTab] = useState(() => pathToTab(window.location.pathname));
+  const [activeTab, setActiveTab] = useState<AppTab>(() => pathToTab(window.location.pathname));
   const [authOpen, setAuthOpen] = useState(false);
-  const [empreendedorServicos, setEmpreendedorServicos] = useState(null);
-  const [muralState, setMuralState] = useState(loadInitialMuralState);
+  const [empreendedorServicos, setEmpreendedorServicos] = useState<EmpreendedorFiltro | null>(
+    null
+  );
+  const [muralState, setMuralState] = useState<MuralState>(loadInitialMuralState);
   const [origemMural, setOrigemMural] = useState(false);
-  const [chatAbrirId, setChatAbrirId] = useState(null);
+  const [chatAbrirId, setChatAbrirId] = useState<number | null>(null);
 
   const {
     notifications,
@@ -56,7 +59,7 @@ function AppContent() {
     user
   });
 
-  const navigate = useCallback((tab, { replace = false } = {}) => {
+  const navigate = useCallback((tab: AppTab, { replace = false }: { replace?: boolean } = {}) => {
     const nextPath = TAB_TO_PATH[tab] || '/mural';
     if (window.location.pathname !== nextPath) {
       if (replace) {
@@ -91,7 +94,7 @@ function AppContent() {
       muralState.tipoAtendimento
   );
 
-  function handleVerServicos(emp) {
+  function handleVerServicos(emp: EmpreendedorFiltro) {
     setEmpreendedorServicos(emp);
     setOrigemMural(true);
     navigate('servicos');
@@ -103,14 +106,14 @@ function AppContent() {
     navigate('mural');
   }
 
-  function handleAbrirNotificacao(notif) {
+  function handleAbrirNotificacao(notif: NotificacaoItem) {
     marcarNotificacaoComoLida(notif);
     dismissToast();
     if (notif?.acao?.empreendedorId) {
       setChatAbrirId(notif.acao.empreendedorId);
     }
     if (notif?.acao?.tab) {
-      navigate(notif.acao.tab);
+      navigate(notif.acao.tab as AppTab);
     }
   }
 

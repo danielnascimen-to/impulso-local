@@ -1,0 +1,137 @@
+export type Role = 'ROLE_USER' | 'ROLE_ADMIN';
+
+export type StatusModeracao = 'PENDENTE' | 'APROVADO' | 'REJEITADO';
+
+export type TipoAtendimento = 'PRESENCIAL' | 'DOMICILIO' | 'ONLINE' | 'HIBRIDO';
+
+export interface PaginaResponse<T> {
+  content: T[];
+  page: number;
+  size?: number;
+  totalPages: number;
+  totalElements: number;
+}
+
+export interface UsuarioMe {
+  id?: number;
+  nome: string;
+  email: string;
+  role: Role | 'USER' | 'ADMIN';
+}
+
+export interface UsuarioAdmin {
+  id: number;
+  nome: string;
+  email: string;
+  role: Role;
+  ativo: boolean;
+}
+
+export interface Empreendedor {
+  id: number;
+  nome: string;
+  nomeNegocio: string;
+  ramoAtuacao: string;
+  telefone: string;
+  email: string;
+  localizacao: string;
+  tipoAtendimento: TipoAtendimento;
+  instagram: string | null;
+  sitePortfolio: string | null;
+  status: StatusModeracao;
+  motivoRejeicao: string | null;
+  usuarioId: number | null;
+  criadoEm: string;
+}
+
+export interface EmpreendedorPayload {
+  nome: string;
+  nomeNegocio: string;
+  ramoAtuacao: string;
+  telefone: string;
+  email: string;
+  localizacao: string;
+  tipoAtendimento: TipoAtendimento;
+  instagram: string | null;
+  sitePortfolio: string | null;
+}
+
+export interface Servico {
+  id: number;
+  titulo: string;
+  descricao: string;
+  categoria: string;
+  preco: number;
+  empreendedorId: number;
+  nomeNegocio: string;
+  nomeEmpreendedor?: string;
+  ramoAtuacao?: string;
+  telefone?: string;
+  email?: string;
+  localizacao: string;
+  tipoAtendimento?: TipoAtendimento;
+  instagram?: string | null;
+  sitePortfolio?: string | null;
+}
+
+export interface Curso {
+  id: number;
+  titulo: string;
+  descricao: string;
+  categoria: string;
+  instrutor: string;
+  cargaHoraria: number;
+  linkAcesso: string;
+}
+
+export interface MensagemModeracao {
+  id: number;
+  empreendedorId: number;
+  autorNome: string;
+  autorAdmin: boolean;
+  conteudo: string;
+  criadoEm: string;
+}
+
+export interface MensagemResumo {
+  empreendedorId: number;
+  nomeNegocio: string;
+  ultimaMensagemId: number;
+  ultimoAutorNome: string;
+  ultimoAutorAdmin: boolean;
+  previaConteudo: string;
+  criadoEm: string;
+}
+
+export interface NotificacaoItem {
+  id: string;
+  tipo: 'MENSAGEM' | 'ALERTA' | 'STATUS' | 'SISTEMA';
+  empreendedorId?: number;
+  ultimaMensagemId?: number;
+  titulo: string;
+  autor?: string;
+  descricao: string;
+  criadoEm: string;
+  lida: boolean;
+  acao?: {
+    tab?: string;
+    empreendedorId?: number;
+  } | null;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+}
+
+export interface MuralState {
+  busca: string;
+  ramo: string;
+  localizacao: string;
+  tipoAtendimento: TipoAtendimento | '';
+  page: number;
+}
+
+export interface EmpreendedorFiltro {
+  id: number;
+  nomeNegocio: string;
+}

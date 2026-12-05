@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api';
+import type { Empreendedor, EmpreendedorFiltro, Servico } from '../types/api';
 import {
   buildInstagramLink,
   buildWhatsAppUrl,
@@ -7,18 +8,33 @@ import {
   sanitizeExternalUrl
 } from '../utils/contactHelpers';
 
-export function EmpreendedorModal({ empreendedor, onClose, onFiltrarServicos }) {
-  const [detalhes, setDetalhes] = useState(null);
+interface EmpreendedorModalProps {
+  empreendedor: Empreendedor | Servico | null;
+  onClose: () => void;
+  onFiltrarServicos?: (emp: EmpreendedorFiltro) => void;
+}
+
+export function EmpreendedorModal({
+  empreendedor,
+  onClose,
+  onFiltrarServicos
+}: EmpreendedorModalProps) {
+  const [detalhes, setDetalhes] = useState<Empreendedor | null>(null);
   const [carregando, setCarregando] = useState(false);
 
-  const empId = empreendedor?.empreendedorId || empreendedor?.id;
+  const empId = empreendedor
+    ? 'empreendedorId' in empreendedor
+      ? empreendedor.empreendedorId
+      : empreendedor.id
+    : undefined;
+
   const precisaBuscar = Boolean(
     empId && (!empreendedor?.telefone || !empreendedor?.email || !empreendedor?.ramoAtuacao)
   );
 
   useEffect(() => {
     if (!empreendedor) return;
-    function handleEsc(e) {
+    function handleEsc(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose();
     }
     document.addEventListener('keydown', handleEsc);
@@ -27,7 +43,7 @@ export function EmpreendedorModal({ empreendedor, onClose, onFiltrarServicos }) 
 
   useEffect(() => {
     setDetalhes(null);
-    if (!precisaBuscar) {
+    if (!precisaBuscar || !empId) {
       setCarregando(false);
       return;
     }
@@ -51,11 +67,22 @@ export function EmpreendedorModal({ empreendedor, onClose, onFiltrarServicos }) 
 
   if (!empreendedor) return null;
 
-  const dados = detalhes ? { ...empreendedor, ...detalhes } : empreendedor;
-  const nomeResponsavel = dados.nome || dados.nomeEmpreendedor;
-  const whatsUrl = buildWhatsAppUrl(dados.telefone, dados.nomeNegocio);
-  const insta = buildInstagramLink(dados.instagram);
-  const siteUrl = sanitizeExternalUrl(dados.sitePortfolio);
+  const nomeResponsavel =
+    detalhes?.nome ??
+    ('nome' in empreendedor ? empreendedor.nome : empreendedor.nomeEmpreendedor) ??
+    'Não informado';
+  const nomeNegocio = detalhes?.nomeNegocio ?? empreendedor.nomeNegocio;
+  const ramoAtuacao = detalhes?.ramoAtuacao ?? empreendedor.ramoAtuacao;
+  const tipoAtendimento = detalhes?.tipoAtendimento ?? empreendedor.tipoAtendimento;
+  const localizacao = detalhes?.localizacao ?? empreendedor.localizacao;
+  const telefone = detalhes?.telefone ?? empreendedor.telefone;
+  const email = detalhes?.email ?? empreendedor.email;
+  const instagram = detalhes?.instagram ?? empreendedor.instagram;
+  const sitePortfolio = detalhes?.sitePortfolio ?? empreendedor.sitePortfolio;
+
+  const whatsUrl = buildWhatsAppUrl(telefone, nomeNegocio);
+  const insta = buildInstagramLink(instagram);
+  const siteUrl = sanitizeExternalUrl(sitePortfolio);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -63,14 +90,12 @@ export function EmpreendedorModal({ empreendedor, onClose, onFiltrarServicos }) 
         <div className="modal-header">
           <div>
             <div className="modal-badges">
-              {dados.ramoAtuacao && (
-                <span className="badge badge-ramo">{dados.ramoAtuacao}</span>
-              )}
+              {ramoAtuacao && <span className="badge badge-ramo">{ramoAtuacao}</span>}
               <span className="badge badge-attendance">
-                {formatTipoAtendimento(dados.tipoAtendimento)}
+                {formatTipoAtendimento(tipoAtendimento)}
               </span>
             </div>
-            <h2>{dados.nomeNegocio}</h2>
+            <h2>{nomeNegocio}</h2>
             <p className="card-subtitle">Responsável: {nomeResponsavel}</p>
           </div>
           <button type="button" className="icon-close" onClick={onClose} aria-label="Fechar">
@@ -81,12 +106,12 @@ export function EmpreendedorModal({ empreendedor, onClose, onFiltrarServicos }) 
         <dl className="meta-list">
           <div>
             <dt>Localização</dt>
-            <dd>{dados.localizacao}</dd>
+            <dd>{localizacao}</dd>
           </div>
           <div>
             <dt>Telefone / WhatsApp</dt>
             <dd>
-              {dados.telefone ? (
+              {telefone ? (
                 whatsUrl ? (
                   <a
                     href={whatsUrl}
@@ -94,10 +119,10 @@ export function EmpreendedorModal({ empreendedor, onClose, onFiltrarServicos }) 
                     rel="noopener noreferrer"
                     className="inline-link"
                   >
-                    {dados.telefone} ↗
+                    {telefone} ↗
                   </a>
                 ) : (
-                  dados.telefone
+                  telefone
                 )
               ) : (
                 <span className="muted-text">
@@ -109,9 +134,9 @@ export function EmpreendedorModal({ empreendedor, onClose, onFiltrarServicos }) 
           <div>
             <dt>E-mail</dt>
             <dd>
-              {dados.email ? (
-                <a href={`mailto:${dados.email}`} className="inline-link">
-                  {dados.email}
+              {email ? (
+                <a href={`mailto:${email}`} className="inline-link">
+                  {email}
                 </a>
               ) : (
                 <span className="muted-text">
@@ -167,14 +192,14 @@ export function EmpreendedorModal({ empreendedor, onClose, onFiltrarServicos }) 
               Chamar no WhatsApp
             </a>
           )}
-          {onFiltrarServicos && (
+          {onFiltrarServicos && empId && (
             <button
               type="button"
               className="btn btn-secondary"
               onClick={() => {
                 onFiltrarServicos({
                   id: empId,
-                  nomeNegocio: dados.nomeNegocio
+                  nomeNegocio
                 });
                 onClose();
               }}

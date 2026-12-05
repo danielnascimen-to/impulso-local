@@ -1,4 +1,6 @@
-export const TAB_TO_PATH = {
+export type AppTab = 'mural' | 'servicos' | 'cursos' | 'meus' | 'moderacao' | 'usuarios';
+
+export const TAB_TO_PATH: Record<AppTab, string> = {
   mural: '/mural',
   servicos: '/servicos',
   cursos: '/cursos',
@@ -7,7 +9,7 @@ export const TAB_TO_PATH = {
   usuarios: '/equipe'
 };
 
-export function pathToTab(pathname) {
+export function pathToTab(pathname?: string): AppTab {
   const clean = String(pathname || '/').replace(/\/+$/, '') || '/';
   if (clean === '/' || clean === '/mural') return 'mural';
   if (clean === '/servicos') return 'servicos';

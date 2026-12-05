@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { api } from '../services/api';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { api, getErrorMessage } from '../services/api';
+import type { Empreendedor, MuralState, PaginaResponse, TipoAtendimento } from '../types/api';
 import {
   buildInstagramLink,
   buildWhatsAppUrl,
@@ -31,16 +32,28 @@ const LOCALIZACOES_SUGERIDAS = [
   'São Gonçalo/RJ'
 ];
 
-export function MuralEmpreendedores({ estado, onChangeEstado, onVerServicos }) {
+interface MuralEmpreendedoresProps {
+  estado: MuralState;
+  onChangeEstado: Dispatch<SetStateAction<MuralState>>;
+  onVerServicos: (emp: Empreendedor) => void;
+}
+
+type MuralFiltros = Omit<MuralState, 'page'>;
+
+export function MuralEmpreendedores({
+  estado,
+  onChangeEstado,
+  onVerServicos
+}: MuralEmpreendedoresProps) {
   const { busca, ramo, localizacao, tipoAtendimento, page } = estado;
 
-  const [filtrosAplicados, setFiltrosAplicados] = useState({
+  const [filtrosAplicados, setFiltrosAplicados] = useState<MuralFiltros>({
     busca,
     ramo,
     localizacao,
     tipoAtendimento
   });
-  const [dados, setDados] = useState({
+  const [dados, setDados] = useState<PaginaResponse<Empreendedor>>({
     content: [],
     page: 0,
     totalPages: 0,
@@ -113,7 +126,7 @@ export function MuralEmpreendedores({ estado, onChangeEstado, onVerServicos }) {
         if (ativo) setDados(res);
       })
       .catch((err) => {
-        if (ativo) setErro(err.message);
+        if (ativo) setErro(getErrorMessage(err));
       })
       .finally(() => {
         if (ativo) setLoading(false);
@@ -124,7 +137,7 @@ export function MuralEmpreendedores({ estado, onChangeEstado, onVerServicos }) {
     };
   }, [filtrosAplicados, page]);
 
-  function aplicarImediato(proximo) {
+  function aplicarImediato(proximo: MuralFiltros) {
     onChangeEstado({ ...proximo, page: 0 });
     setFiltrosAplicados(proximo);
   }
@@ -133,7 +146,7 @@ export function MuralEmpreendedores({ estado, onChangeEstado, onVerServicos }) {
     aplicarImediato({ busca: '', ramo: '', localizacao: '', tipoAtendimento: '' });
   }
 
-  function selecionarRamoRapido(valor) {
+  function selecionarRamoRapido(valor: string) {
     const novoRamo = ramo === valor ? '' : valor;
     aplicarImediato({ busca, ramo: novoRamo, localizacao, tipoAtendimento });
   }
@@ -163,8 +176,8 @@ export function MuralEmpreendedores({ estado, onChangeEstado, onVerServicos }) {
           placeholder="Buscar por negócio, nome, ramo ou bairro..."
           value={busca}
           options={sugestoes.busca}
-          onChange={(val) => onChangeEstado((prev) => ({ ...prev, busca: val }))}
-          onSelect={(val) =>
+          onChange={(val: string) => onChangeEstado((prev) => ({ ...prev, busca: val }))}
+          onSelect={(val: string) =>
             aplicarImediato({ busca: val, ramo, localizacao, tipoAtendimento })
           }
         />
@@ -172,8 +185,8 @@ export function MuralEmpreendedores({ estado, onChangeEstado, onVerServicos }) {
           placeholder="Ramo (clique para ver temas)"
           value={ramo}
           options={sugestoes.ramo}
-          onChange={(val) => onChangeEstado((prev) => ({ ...prev, ramo: val }))}
-          onSelect={(val) =>
+          onChange={(val: string) => onChangeEstado((prev) => ({ ...prev, ramo: val }))}
+          onSelect={(val: string) =>
             aplicarImediato({ busca, ramo: val, localizacao, tipoAtendimento })
           }
         />
@@ -181,8 +194,8 @@ export function MuralEmpreendedores({ estado, onChangeEstado, onVerServicos }) {
           placeholder="Localização (ex: Niterói, Fonseca)"
           value={localizacao}
           options={sugestoes.localizacao}
-          onChange={(val) => onChangeEstado((prev) => ({ ...prev, localizacao: val }))}
-          onSelect={(val) =>
+          onChange={(val: string) => onChangeEstado((prev) => ({ ...prev, localizacao: val }))}
+          onSelect={(val: string) =>
             aplicarImediato({ busca, ramo, localizacao: val, tipoAtendimento })
           }
         />
@@ -190,7 +203,7 @@ export function MuralEmpreendedores({ estado, onChangeEstado, onVerServicos }) {
           aria-label="Filtrar por tipo de atendimento"
           value={tipoAtendimento}
           onChange={(e) => {
-            const val = e.target.value;
+            const val = e.target.value as TipoAtendimento | '';
             aplicarImediato({ busca, ramo, localizacao, tipoAtendimento: val });
           }}
         >
@@ -325,7 +338,7 @@ export function MuralEmpreendedores({ estado, onChangeEstado, onVerServicos }) {
             page={dados.page}
             totalPages={dados.totalPages}
             totalElements={dados.totalElements}
-            onPageChange={(novaPagina) =>
+            onPageChange={(novaPagina: number) =>
               onChangeEstado((prev) => ({ ...prev, page: novaPagina }))
             }
           />

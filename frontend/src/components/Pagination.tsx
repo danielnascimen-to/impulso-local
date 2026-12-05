@@ -1,4 +1,16 @@
-export function Pagination({ page, totalPages, totalElements, onPageChange }) {
+interface PaginationProps {
+  page: number;
+  totalPages: number;
+  totalElements: number;
+  onPageChange: (nextPage: number) => void;
+}
+
+export function Pagination({
+  page,
+  totalPages,
+  totalElements,
+  onPageChange
+}: PaginationProps) {
   if (!totalPages || totalPages <= 1) {
     return (
       <div className="pagination-meta">

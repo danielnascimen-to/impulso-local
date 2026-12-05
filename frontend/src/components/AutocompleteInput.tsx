@@ -1,5 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { filterSuggestions } from '../utils/filterHelpers';
+
+interface AutocompleteInputProps {
+  value: string;
+  onChange: (value: string) => void;
+  onSelect?: (value: string) => void;
+  options?: string[];
+  placeholder?: string;
+  ariaLabel?: string;
+}
 
 export function AutocompleteInput({
   value,
@@ -8,10 +17,10 @@ export function AutocompleteInput({
   options = [],
   placeholder = '',
   ariaLabel = ''
-}) {
+}: AutocompleteInputProps) {
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(-1);
-  const containerRef = useRef(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
   const filtered = useMemo(
     () => filterSuggestions(options, value, 8),
@@ -19,8 +28,8 @@ export function AutocompleteInput({
   );
 
   useEffect(() => {
-    function handleOutsideClick(event) {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
+    function handleOutsideClick(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setOpen(false);
         setHighlighted(-1);
       }
@@ -30,7 +39,7 @@ export function AutocompleteInput({
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
-  function chooseOption(option) {
+  function chooseOption(option: string) {
     onChange(option);
     if (onSelect) {
       onSelect(option);
@@ -39,7 +48,7 @@ export function AutocompleteInput({
     setHighlighted(-1);
   }
 
-  function handleKeyDown(e) {
+  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       setOpen(true);
       setHighlighted(0);

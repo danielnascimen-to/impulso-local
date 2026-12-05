@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/useAuth';
-import { api } from '../services/api';
+import { api, getErrorMessage } from '../services/api';
+import type { PaginaResponse, Role, UsuarioAdmin } from '../types/api';
 import { Pagination } from './Pagination';
 
-const ROLE_TABS = [
+const ROLE_TABS: Array<{ value: Role | ''; label: string }> = [
   { value: '', label: 'Todos' },
   { value: 'ROLE_ADMIN', label: 'Administradores' },
   { value: 'ROLE_USER', label: 'Usuários comuns' }
@@ -11,15 +12,20 @@ const ROLE_TABS = [
 
 export function PainelUsuariosAdmin() {
   const { user } = useAuth();
-  const [roleFiltro, setRoleFiltro] = useState('');
+  const [roleFiltro, setRoleFiltro] = useState<Role | ''>('');
   const [busca, setBusca] = useState('');
   const [buscaAplicada, setBuscaAplicada] = useState('');
   const [page, setPage] = useState(0);
-  const [dados, setDados] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [dados, setDados] = useState<PaginaResponse<UsuarioAdmin>>({
+    content: [],
+    page: 0,
+    totalPages: 0,
+    totalElements: 0
+  });
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
   const [feedback, setFeedback] = useState('');
-  const [processandoId, setProcessandoId] = useState(null);
+  const [processandoId, setProcessandoId] = useState<number | null>(null);
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -33,7 +39,7 @@ export function PainelUsuariosAdmin() {
       });
       setDados(res);
     } catch (err) {
-      setErro(err.message);
+      setErro(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -43,9 +49,9 @@ export function PainelUsuariosAdmin() {
     carregar();
   }, [carregar]);
 
-  async function alternarRole(alvo) {
+  async function alternarRole(alvo: UsuarioAdmin) {
     const promover = alvo.role !== 'ROLE_ADMIN';
-    const novaRole = promover ? 'ROLE_ADMIN' : 'ROLE_USER';
+    const novaRole: Role = promover ? 'ROLE_ADMIN' : 'ROLE_USER';
     const confirmMsg = promover
       ? `Promover "${alvo.nome}" (${alvo.email}) para Administrador?`
       : `Remover privilégios de Administrador de "${alvo.nome}" (${alvo.email})?`;
@@ -67,7 +73,7 @@ export function PainelUsuariosAdmin() {
       );
       await carregar();
     } catch (err) {
-      setErro(err.message);
+      setErro(getErrorMessage(err));
     } finally {
       setProcessandoId(null);
     }
@@ -136,7 +142,7 @@ export function PainelUsuariosAdmin() {
               const ehAdmin = u.role === 'ROLE_ADMIN';
               const ehProprioUsuario =
                 u.id === user?.id ||
-                (user?.email && u.email?.toLowerCase() === user.email.toLowerCase());
+                (Boolean(user?.email) && u.email.toLowerCase() === user?.email.toLowerCase());
 
               return (
                 <article key={u.id} className="moderation-card">

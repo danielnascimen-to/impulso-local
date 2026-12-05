@@ -1,20 +1,26 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useAuth } from '../context/useAuth';
+import { ApiError, getErrorMessage } from '../services/api';
 
-export function AuthModal({ open, onClose }) {
+interface AuthModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function AuthModal({ open, onClose }: AuthModalProps) {
   const { login, register } = useAuth();
-  const [modo, setModo] = useState('login');
+  const [modo, setModo] = useState<'login' | 'register'>('login');
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [dataNascimento, setDataNascimento] = useState('');
   const [erro, setErro] = useState('');
-  const [camposErro, setCamposErro] = useState(null);
+  const [camposErro, setCamposErro] = useState<Record<string, string> | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   if (!open) return null;
 
-  async function handleSubmit(e) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErro('');
     setCamposErro(null);
@@ -29,8 +35,8 @@ export function AuthModal({ open, onClose }) {
       setSenha('');
       onClose();
     } catch (err) {
-      setErro(err.message);
-      setCamposErro(err.campos || null);
+      setErro(getErrorMessage(err));
+      setCamposErro(err instanceof ApiError ? err.campos : null);
     } finally {
       setSubmitting(false);
     }

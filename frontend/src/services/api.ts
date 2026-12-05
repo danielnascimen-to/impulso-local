@@ -1,0 +1,200 @@
+import type {
+  AuthResponse,
+  Curso,
+  Empreendedor,
+  EmpreendedorPayload,
+  MensagemModeracao,
+  MensagemResumo,
+  PaginaResponse,
+  Role,
+  Servico,
+  StatusModeracao,
+  UsuarioAdmin,
+  UsuarioMe
+} from '../types/api';
+
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/$/, '');
+const TOKEN_KEY = 'impulso_local_token';
+
+export type QueryParams = Record<string, string | number | boolean | null | undefined>;
+
+export class ApiError extends Error {
+  status: number;
+  campos: Record<string, string> | null;
+
+  constructor(message: string, status: number, campos: Record<string, string> | null = null) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.campos = campos;
+  }
+}
+
+export function getErrorMessage(err: unknown, fallback = 'Erro inesperado.'): string {
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return fallback;
+}
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+function buildQuery(params: QueryParams = {}): string {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      qs.set(key, String(value).trim());
+    }
+  });
+  const str = qs.toString();
+  return str ? `?${str}` : '';
+}
+
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  body?: unknown;
+  auth?: boolean;
+}
+
+async function request<T>(
+  path: string,
+  { method = 'GET', body, auth = false }: RequestOptions = {}
+): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const token = getToken();
+  if (auth && token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined
+    });
+  } catch {
+    throw new Error(
+      'Não foi possível conectar à API. Se estiver usando o Render, aguarde alguns segundos para a instância acordar.'
+    );
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const text = await response.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { erro: text };
+    }
+  }
+
+  if (!response.ok) {
+    const errorPayload = (typeof data === 'object' && data !== null ? data : {}) as {
+      erro?: string;
+      campos?: Record<string, string> | null;
+    };
+    throw new ApiError(
+      errorPayload.erro || `Erro na requisição (${response.status}).`,
+      response.status,
+      errorPayload.campos || null
+    );
+  }
+
+  return data as T;
+}
+
+export const api = {
+  baseUrl: API_BASE,
+
+  // Autenticação
+  login: (payload: { email: string; senha: string }) =>
+    request<AuthResponse>('/api/auth/login', { method: 'POST', body: payload }),
+  register: (payload: {
+    nome: string;
+    email: string;
+    senha: string;
+    dataNascimento: string;
+  }) => request<AuthResponse>('/api/auth/register', { method: 'POST', body: payload }),
+  me: () => request<UsuarioMe>('/api/auth/me', { auth: true }),
+
+  // Mural público e área do dono
+  listarEmpreendedores: (params?: QueryParams) =>
+    request<PaginaResponse<Empreendedor>>(`/api/empreendedores${buildQuery(params)}`),
+  buscarEmpreendedorPorId: (id: number) =>
+    request<Empreendedor>(`/api/empreendedores/${id}`),
+  listarMeusEmpreendedores: (params?: QueryParams) =>
+    request<PaginaResponse<Empreendedor>>(`/api/empreendedores/meus${buildQuery(params)}`, {
+      auth: true
+    }),
+  criarEmpreendedor: (payload: EmpreendedorPayload) =>
+    request<Empreendedor>('/api/empreendedores', { method: 'POST', body: payload, auth: true }),
+  atualizarEmpreendedor: (id: number, payload: EmpreendedorPayload) =>
+    request<Empreendedor>(`/api/empreendedores/${id}`, {
+      method: 'PUT',
+      body: payload,
+      auth: true
+    }),
+  listarMensagensModeracao: (empreendedorId: number) =>
+    request<MensagemModeracao[]>(`/api/empreendedores/${empreendedorId}/mensagens`, {
+      auth: true
+    }),
+  listarResumoMensagens: () =>
+    request<MensagemResumo[]>('/api/mensagens-moderacao/resumo', { auth: true }),
+  enviarMensagemModeracao: (empreendedorId: number, conteudo: string) =>
+    request<MensagemModeracao>(`/api/empreendedores/${empreendedorId}/mensagens`, {
+      method: 'POST',
+      body: { conteudo },
+      auth: true
+    }),
+
+  // Serviços e Cursos
+  listarServicos: (params?: QueryParams) =>
+    request<PaginaResponse<Servico>>(`/api/servicos${buildQuery(params)}`),
+  listarCursos: (params?: QueryParams) =>
+    request<PaginaResponse<Curso>>(`/api/cursos${buildQuery(params)}`),
+
+  // Moderação (ROLE_ADMIN)
+  listarFilaModeracao: (params?: QueryParams) =>
+    request<PaginaResponse<Empreendedor>>(`/api/admin/empreendedores${buildQuery(params)}`, {
+      auth: true
+    }),
+  moderarEmpreendedor: (
+    id: number,
+    payload: { status: StatusModeracao; motivoRejeicao?: string | null }
+  ) =>
+    request<Empreendedor>(`/api/admin/empreendedores/${id}/status`, {
+      method: 'PATCH',
+      body: payload,
+      auth: true
+    }),
+
+  // Gestão de equipe/usuários (ROLE_ADMIN)
+  listarUsuariosAdmin: (params?: QueryParams) =>
+    request<PaginaResponse<UsuarioAdmin>>(`/api/admin/usuarios${buildQuery(params)}`, {
+      auth: true
+    }),
+  alterarRoleUsuario: (id: number, role: Role) =>
+    request<UsuarioAdmin>(`/api/admin/usuarios/${id}/role`, {
+      method: 'PATCH',
+      body: { role },
+      auth: true
+    })
+};

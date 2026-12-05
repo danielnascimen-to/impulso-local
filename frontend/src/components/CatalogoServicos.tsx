@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api } from '../services/api';
+import { api, getErrorMessage } from '../services/api';
+import type { EmpreendedorFiltro, PaginaResponse, Servico } from '../types/api';
 import { buildWhatsAppUrl, formatTipoAtendimento } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
@@ -16,11 +17,20 @@ const CATEGORIAS_SERVICO_SUGERIDAS = [
   'Consultoria'
 ];
 
-function formatarPreco(valor) {
+function formatarPreco(valor?: number): string {
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL'
   }).format(Number(valor || 0));
+}
+
+interface CatalogoServicosProps {
+  empreendedorFiltro: EmpreendedorFiltro | null;
+  onSelecionarEmpreendedor: (emp: EmpreendedorFiltro) => void;
+  onLimparEmpreendedor: () => void;
+  podeVoltarMural: boolean;
+  muralTemFiltro: boolean;
+  onVoltarMural: () => void;
 }
 
 export function CatalogoServicos({
@@ -30,17 +40,22 @@ export function CatalogoServicos({
   podeVoltarMural,
   muralTemFiltro,
   onVoltarMural
-}) {
+}: CatalogoServicosProps) {
   const [busca, setBusca] = useState('');
   const [categoria, setCategoria] = useState('');
   const [filtros, setFiltros] = useState({ busca: '', categoria: '' });
   const [page, setPage] = useState(0);
-  const [dados, setDados] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [dados, setDados] = useState<PaginaResponse<Servico>>({
+    content: [],
+    page: 0,
+    totalPages: 0,
+    totalElements: 0
+  });
   const [sugestoes, setSugestoes] = useState({
     busca: CATEGORIAS_SERVICO_SUGERIDAS,
     categoria: CATEGORIAS_SERVICO_SUGERIDAS
   });
-  const [empreendedorModal, setEmpreendedorModal] = useState(null);
+  const [empreendedorModal, setEmpreendedorModal] = useState<Servico | null>(null);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
 
@@ -102,7 +117,7 @@ export function CatalogoServicos({
         if (ativo) setDados(res);
       })
       .catch((err) => {
-        if (ativo) setErro(err.message);
+        if (ativo) setErro(getErrorMessage(err));
       })
       .finally(() => {
         if (ativo) setLoading(false);
@@ -113,7 +128,7 @@ export function CatalogoServicos({
     };
   }, [filtros, empreendedorFiltro?.id, page]);
 
-  function aplicarImediato(proximo) {
+  function aplicarImediato(proximo: { busca: string; categoria: string }) {
     setPage(0);
     setFiltros(proximo);
   }
@@ -124,11 +139,7 @@ export function CatalogoServicos({
     <section className="section">
       {podeVoltarMural && (
         <div className="back-nav-bar">
-          <button
-            type="button"
-            className="btn btn-back"
-            onClick={onVoltarMural}
-          >
+          <button type="button" className="btn btn-back" onClick={onVoltarMural}>
             ← {muralTemFiltro ? 'Voltar para sua pesquisa no Mural' : 'Voltar ao Mural'}
           </button>
         </div>
@@ -163,14 +174,14 @@ export function CatalogoServicos({
           value={busca}
           options={sugestoes.busca}
           onChange={setBusca}
-          onSelect={(val) => aplicarImediato({ busca: val, categoria })}
+          onSelect={(val: string) => aplicarImediato({ busca: val, categoria })}
         />
         <AutocompleteInput
           placeholder="Filtrar por categoria (clique para ver temas)"
           value={categoria}
           options={sugestoes.categoria}
           onChange={setCategoria}
-          onSelect={(val) => aplicarImediato({ busca, categoria: val })}
+          onSelect={(val: string) => aplicarImediato({ busca, categoria: val })}
         />
         <div className="filter-actions">
           <button

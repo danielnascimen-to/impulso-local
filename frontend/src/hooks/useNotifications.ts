@@ -1,17 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../services/api';
+import type { MensagemResumo, NotificacaoItem, UsuarioMe } from '../types/api';
 
-function readSeenMap(storageKey) {
+type SeenMap = Record<number, number>;
+
+interface UseNotificationsParams {
+  isAuthenticated: boolean;
+  isAdmin: boolean;
+  user: UsuarioMe | null;
+}
+
+interface NovaNotificacaoInput {
+  tipo?: NotificacaoItem['tipo'];
+  titulo: string;
+  autor?: string;
+  descricao: string;
+  acao?: NotificacaoItem['acao'];
+  exibirToast?: boolean;
+}
+
+function readSeenMap(storageKey: string | null): SeenMap {
   if (!storageKey) return {};
   try {
     const raw = localStorage.getItem(storageKey);
-    return raw ? JSON.parse(raw) : {};
+    return raw ? (JSON.parse(raw) as SeenMap) : {};
   } catch {
     return {};
   }
 }
 
-function saveSeenMap(storageKey, map) {
+function saveSeenMap(storageKey: string | null, map: SeenMap): void {
   if (!storageKey) return;
   try {
     localStorage.setItem(storageKey, JSON.stringify(map));
@@ -20,19 +38,19 @@ function saveSeenMap(storageKey, map) {
   }
 }
 
-export function useNotifications({ isAuthenticated, isAdmin, user }) {
+export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotificationsParams) {
   const userKey = user?.id ?? user?.email ?? user?.nome ?? null;
   const storageKey = userKey
     ? `impulso_local_notif_seen_${String(userKey).toLowerCase()}`
     : null;
 
-  const [chatNotifications, setChatNotifications] = useState([]);
-  const [localNotifications, setLocalNotifications] = useState([]);
-  const [toast, setToast] = useState(null);
+  const [chatNotifications, setChatNotifications] = useState<NotificacaoItem[]>([]);
+  const [localNotifications, setLocalNotifications] = useState<NotificacaoItem[]>([]);
+  const [toast, setToast] = useState<NotificacaoItem | null>(null);
 
-  const initializedRef = useRef(false);
-  const knownIdsRef = useRef({});
-  const toastTimerRef = useRef(null);
+  const initializedRef = useRef<boolean>(false);
+  const knownIdsRef = useRef<SeenMap>({});
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const dismissToast = useCallback(() => {
     setToast(null);
@@ -42,7 +60,7 @@ export function useNotifications({ isAuthenticated, isAdmin, user }) {
     }
   }, []);
 
-  const showToast = useCallback((item) => {
+  const showToast = useCallback((item: NotificacaoItem) => {
     setToast(item);
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
@@ -53,10 +71,16 @@ export function useNotifications({ isAuthenticated, isAdmin, user }) {
     }, 8000);
   }, []);
 
-  // Ponto de extensao para futuras notificacoes (alertas, status, sistema)
   const adicionarNotificacao = useCallback(
-    ({ tipo = 'ALERTA', titulo, autor = 'Sistema', descricao, acao = null, exibirToast = true }) => {
-      const nova = {
+    ({
+      tipo = 'ALERTA',
+      titulo,
+      autor = 'Sistema',
+      descricao,
+      acao = null,
+      exibirToast = true
+    }: NovaNotificacaoInput) => {
+      const nova: NotificacaoItem = {
         id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         tipo,
         titulo,
@@ -75,7 +99,7 @@ export function useNotifications({ isAuthenticated, isAdmin, user }) {
   );
 
   const marcarChatComoLido = useCallback(
-    (empreendedorId, ultimaMensagemId) => {
+    (empreendedorId: number, ultimaMensagemId: number) => {
       if (!storageKey || !empreendedorId || !ultimaMensagemId) return;
 
       const atual = readSeenMap(storageKey);
@@ -92,7 +116,8 @@ export function useNotifications({ isAuthenticated, isAdmin, user }) {
 
       setChatNotifications((prev) =>
         prev.map((n) =>
-          n.empreendedorId === empreendedorId && n.ultimaMensagemId <= ultimaMensagemId
+          n.empreendedorId === empreendedorId &&
+          (n.ultimaMensagemId ?? 0) <= ultimaMensagemId
             ? { ...n, lida: true }
             : n
         )
@@ -102,7 +127,7 @@ export function useNotifications({ isAuthenticated, isAdmin, user }) {
   );
 
   const marcarNotificacaoComoLida = useCallback(
-    (notif) => {
+    (notif: NotificacaoItem | null) => {
       if (!notif) return;
       if (notif.tipo === 'MENSAGEM' && notif.empreendedorId && notif.ultimaMensagemId) {
         marcarChatComoLido(notif.empreendedorId, notif.ultimaMensagemId);
@@ -139,12 +164,12 @@ export function useNotifications({ isAuthenticated, isAdmin, user }) {
     if (!isAuthenticated || !storageKey) return;
 
     try {
-      const lista = await api.listarResumoMensagens();
+      const lista: MensagemResumo[] = await api.listarResumoMensagens();
       if (!Array.isArray(lista)) return;
 
       const seenMap = readSeenMap(storageKey);
-      const proximas = [];
-      let novaParaToast = null;
+      const proximas: NotificacaoItem[] = [];
+      let novaParaToast: NotificacaoItem | null = null;
 
       for (const item of lista) {
         const veioDoOutroLado = isAdmin
@@ -157,7 +182,7 @@ export function useNotifications({ isAuthenticated, isAdmin, user }) {
         const prevKnownId = Number(knownIdsRef.current[item.empreendedorId] || 0);
         const lida = item.ultimaMensagemId <= seenId;
 
-        const notif = {
+        const notif: NotificacaoItem = {
           id: `msg-${item.empreendedorId}-${item.ultimaMensagemId}`,
           tipo: 'MENSAGEM',
           empreendedorId: item.empreendedorId,
@@ -191,7 +216,8 @@ export function useNotifications({ isAuthenticated, isAdmin, user }) {
         showToast(novaParaToast);
       }
     } catch (err) {
-      console.warn('[Notificações] Falha ao consultar resumo de mensagens:', err?.message || err);
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('[Notificações] Falha ao consultar resumo de mensagens:', msg);
     }
   }, [isAuthenticated, isAdmin, storageKey, showToast]);
 
@@ -234,7 +260,7 @@ export function useNotifications({ isAuthenticated, isAdmin, user }) {
   }, [localNotifications, chatNotifications]);
 
   const unreadMap = useMemo(() => {
-    const map = {};
+    const map: Record<number, NotificacaoItem> = {};
     for (const n of chatNotifications) {
       if (!n.lida && n.empreendedorId) {
         map[n.empreendedorId] = n;

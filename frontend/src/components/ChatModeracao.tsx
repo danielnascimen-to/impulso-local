@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../services/api';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { api, getErrorMessage } from '../services/api';
+import type { MensagemModeracao } from '../types/api';
 
-function formatarDataHora(iso) {
+interface ChatModeracaoProps {
+  empreendedorId: number;
+  placeholder?: string;
+  onMensagensLidas?: (empreendedorId: number, ultimaMensagemId: number) => void;
+}
+
+function formatarDataHora(iso?: string): string {
   if (!iso) return '';
   try {
     return new Intl.DateTimeFormat('pt-BR', {
@@ -15,17 +22,21 @@ function formatarDataHora(iso) {
   }
 }
 
-export function ChatModeracao({ empreendedorId, placeholder, onMensagensLidas }) {
-  const [mensagens, setMensagens] = useState([]);
+export function ChatModeracao({
+  empreendedorId,
+  placeholder,
+  onMensagensLidas
+}: ChatModeracaoProps) {
+  const [mensagens, setMensagens] = useState<MensagemModeracao[]>([]);
   const [texto, setTexto] = useState('');
   const [loading, setLoading] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
-  const listRef = useRef(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const lastCountRef = useRef(0);
 
   const carregar = useCallback(
-    async ({ silencioso = false } = {}) => {
+    async ({ silencioso = false }: { silencioso?: boolean } = {}) => {
       if (!silencioso) {
         setLoading(true);
       }
@@ -41,7 +52,7 @@ export function ChatModeracao({ empreendedorId, placeholder, onMensagensLidas })
         }
       } catch (err) {
         if (!silencioso) {
-          setErro(err.message);
+          setErro(getErrorMessage(err));
         }
       } finally {
         if (!silencioso) {
@@ -82,7 +93,7 @@ export function ChatModeracao({ empreendedorId, placeholder, onMensagensLidas })
     lastCountRef.current = mensagens.length;
   }, [mensagens]);
 
-  async function handleEnviar(e) {
+  async function handleEnviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const limpo = texto.trim();
     if (!limpo) return;
@@ -97,7 +108,7 @@ export function ChatModeracao({ empreendedorId, placeholder, onMensagensLidas })
         onMensagensLidas(empreendedorId, nova.id);
       }
     } catch (err) {
-      setErro(err.message);
+      setErro(getErrorMessage(err));
     } finally {
       setEnviando(false);
     }

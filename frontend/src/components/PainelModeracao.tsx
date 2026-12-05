@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '../services/api';
+import { api, getErrorMessage } from '../services/api';
+import type {
+  Empreendedor,
+  NotificacaoItem,
+  PaginaResponse,
+  StatusModeracao
+} from '../types/api';
 import {
   buildInstagramLink,
   formatTipoAtendimento,
@@ -8,26 +14,43 @@ import {
 import { ChatModeracao } from './ChatModeracao';
 import { Pagination } from './Pagination';
 
-const STATUS_TABS = [
+const STATUS_TABS: Array<{ value: StatusModeracao | ''; label: string }> = [
   { value: 'PENDENTE', label: 'Pendentes' },
   { value: 'APROVADO', label: 'Aprovados' },
   { value: 'REJEITADO', label: 'Rejeitados' },
   { value: '', label: 'Todos' }
 ];
 
-export function PainelModeracao({ unreadMap = {}, onMarcarLida, chatInicialId, onConsumeChatInicial }) {
-  const [statusFiltro, setStatusFiltro] = useState('PENDENTE');
+interface PainelModeracaoProps {
+  unreadMap?: Record<number, NotificacaoItem>;
+  onMarcarLida?: (empreendedorId: number, ultimaMensagemId: number) => void;
+  chatInicialId?: number | null;
+  onConsumeChatInicial?: () => void;
+}
+
+export function PainelModeracao({
+  unreadMap = {},
+  onMarcarLida,
+  chatInicialId,
+  onConsumeChatInicial
+}: PainelModeracaoProps) {
+  const [statusFiltro, setStatusFiltro] = useState<StatusModeracao | ''>('PENDENTE');
   const [busca, setBusca] = useState('');
   const [buscaAplicada, setBuscaAplicada] = useState('');
   const [page, setPage] = useState(0);
-  const [dados, setDados] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [dados, setDados] = useState<PaginaResponse<Empreendedor>>({
+    content: [],
+    page: 0,
+    totalPages: 0,
+    totalElements: 0
+  });
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
   const [feedback, setFeedback] = useState('');
-  const [motivos, setMotivos] = useState({});
-  const [rejeitandoId, setRejeitandoId] = useState(null);
-  const [chatAbertoId, setChatAbertoId] = useState(null);
-  const [processandoId, setProcessandoId] = useState(null);
+  const [motivos, setMotivos] = useState<Record<number, string>>({});
+  const [rejeitandoId, setRejeitandoId] = useState<number | null>(null);
+  const [chatAbertoId, setChatAbertoId] = useState<number | null>(null);
+  const [processandoId, setProcessandoId] = useState<number | null>(null);
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -41,7 +64,7 @@ export function PainelModeracao({ unreadMap = {}, onMarcarLida, chatInicialId, o
       });
       setDados(res);
     } catch (err) {
-      setErro(err.message);
+      setErro(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -59,7 +82,7 @@ export function PainelModeracao({ unreadMap = {}, onMarcarLida, chatInicialId, o
     }
   }, [chatInicialId, onConsumeChatInicial]);
 
-  async function aprovar(emp) {
+  async function aprovar(emp: Empreendedor) {
     setProcessandoId(emp.id);
     setErro('');
     setFeedback('');
@@ -68,13 +91,13 @@ export function PainelModeracao({ unreadMap = {}, onMarcarLida, chatInicialId, o
       setFeedback(`"${emp.nomeNegocio}" foi aprovado e já aparece no mural público.`);
       await carregar();
     } catch (err) {
-      setErro(err.message);
+      setErro(getErrorMessage(err));
     } finally {
       setProcessandoId(null);
     }
   }
 
-  async function confirmarRejeicao(emp) {
+  async function confirmarRejeicao(emp: Empreendedor) {
     const motivo = (motivos[emp.id] || '').trim();
     if (!motivo) {
       setErro('Informe o motivo da rejeição antes de confirmar.');
@@ -94,7 +117,7 @@ export function PainelModeracao({ unreadMap = {}, onMarcarLida, chatInicialId, o
       setFeedback(`"${emp.nomeNegocio}" foi rejeitado com justificativa registrada.`);
       await carregar();
     } catch (err) {
-      setErro(err.message);
+      setErro(getErrorMessage(err));
     } finally {
       setProcessandoId(null);
     }

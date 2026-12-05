@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
+import type { NotificacaoItem } from '../types/api';
 
-const TIPO_LABEL = {
+const TIPO_LABEL: Record<NotificacaoItem['tipo'], string> = {
   MENSAGEM: 'Mensagem',
   ALERTA: 'Alerta',
   STATUS: 'Status',
   SISTEMA: 'Sistema'
 };
 
-function formatarHora(iso) {
+interface NotificationBellProps {
+  notifications?: NotificacaoItem[];
+  unreadCount?: number;
+  onSelectNotification?: (item: NotificacaoItem) => void;
+  onMarkAllRead?: () => void;
+}
+
+function formatarHora(iso?: string): string {
   if (!iso) return '';
   try {
     return new Intl.DateTimeFormat('pt-BR', {
@@ -26,20 +34,20 @@ export function NotificationBell({
   unreadCount = 0,
   onSelectNotification,
   onMarkAllRead
-}) {
+}: NotificationBellProps) {
   const [open, setOpen] = useState(false);
-  const wrapperRef = useRef(null);
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
 
-    function handleClickOutside(e) {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
+    function handleClickOutside(e: MouseEvent) {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     }
 
-    function handleKeyDown(e) {
+    function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         setOpen(false);
       }
@@ -53,7 +61,7 @@ export function NotificationBell({
     };
   }, [open]);
 
-  function handleSelect(item) {
+  function handleSelect(item: NotificacaoItem) {
     setOpen(false);
     onSelectNotification?.(item);
   }
@@ -116,7 +124,9 @@ export function NotificationBell({
                   onClick={() => handleSelect(item)}
                 >
                   <div className="notif-item-top">
-                    <span className={`notif-type notif-type-${(item.tipo || 'ALERTA').toLowerCase()}`}>
+                    <span
+                      className={`notif-type notif-type-${(item.tipo || 'ALERTA').toLowerCase()}`}
+                    >
                       {TIPO_LABEL[item.tipo] || 'Alerta'}
                     </span>
                     <span className="notif-time">{formatarHora(item.criadoEm)}</span>
