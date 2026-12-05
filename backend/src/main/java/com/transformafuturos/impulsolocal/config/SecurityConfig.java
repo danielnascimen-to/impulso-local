@@ -1,6 +1,7 @@
 package com.transformafuturos.impulsolocal.config;
 
 import com.transformafuturos.impulsolocal.security.JwtAuthenticationFilter;
+import com.transformafuturos.impulsolocal.security.RateLimitFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -38,6 +39,12 @@ public class SecurityConfig {
     @Value("${app.swagger.enabled:true}")
     private boolean swaggerEnabled;
 
+    @Value("${app.rate-limit.auth-per-minute:10}")
+    private int authRateLimitPerMinute;
+
+    @Value("${app.rate-limit.api-per-minute:100}")
+    private int apiRateLimitPerMinute;
+
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
@@ -70,6 +77,8 @@ public class SecurityConfig {
     @Bean
     @Order(2)
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        RateLimitFilter rateLimitFilter = new RateLimitFilter(authRateLimitPerMinute, apiRateLimitPerMinute);
+
         http
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
@@ -105,6 +114,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
 
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/empreendedores/meus").hasAnyRole("USER", "ADMIN")
+
                         .requestMatchers(HttpMethod.GET, "/api/empreendedores/**", "/api/servicos/**", "/api/cursos/**").permitAll()
 
                         .requestMatchers(HttpMethod.POST, "/api/cursos/**").hasRole("ADMIN")
@@ -117,6 +129,7 @@ public class SecurityConfig {
 
                         .anyRequest().denyAll()
                 )
+                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
@@ -136,7 +149,7 @@ public class SecurityConfig {
 
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(origins);
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Content-Type", "Authorization"));
         config.setMaxAge(3600L);
 

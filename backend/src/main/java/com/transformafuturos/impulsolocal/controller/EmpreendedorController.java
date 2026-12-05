@@ -2,8 +2,11 @@ package com.transformafuturos.impulsolocal.controller;
 
 import com.transformafuturos.impulsolocal.dto.EmpreendedorRequest;
 import com.transformafuturos.impulsolocal.dto.EmpreendedorResponse;
+import com.transformafuturos.impulsolocal.dto.PaginaResponse;
 import com.transformafuturos.impulsolocal.service.EmpreendedorService;
 import jakarta.validation.Valid;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,7 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/empreendedores")
@@ -30,11 +32,20 @@ public class EmpreendedorController {
     }
 
     @GetMapping
-    public ResponseEntity<List<EmpreendedorResponse>> listar(
+    public ResponseEntity<PaginaResponse<EmpreendedorResponse>> listar(
             @RequestParam(required = false) String ramo,
-            @RequestParam(required = false) String localizacao
+            @RequestParam(required = false) String localizacao,
+            @RequestParam(required = false) String busca,
+            @ParameterObject Pageable pageable
     ) {
-        return ResponseEntity.ok(service.listar(ramo, localizacao));
+        return ResponseEntity.ok(service.listarPublicos(ramo, localizacao, busca, pageable));
+    }
+
+    @GetMapping("/meus")
+    public ResponseEntity<PaginaResponse<EmpreendedorResponse>> listarMeus(
+            @ParameterObject Pageable pageable
+    ) {
+        return ResponseEntity.ok(service.listarMeus(pageable));
     }
 
     @GetMapping("/{id}")

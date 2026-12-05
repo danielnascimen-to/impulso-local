@@ -1,9 +1,12 @@
 package com.transformafuturos.impulsolocal.controller;
 
+import com.transformafuturos.impulsolocal.dto.PaginaResponse;
 import com.transformafuturos.impulsolocal.dto.ServicoRequest;
 import com.transformafuturos.impulsolocal.dto.ServicoResponse;
 import com.transformafuturos.impulsolocal.service.ServicoService;
 import jakarta.validation.Valid;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,7 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/servicos")
@@ -30,11 +32,13 @@ public class ServicoController {
     }
 
     @GetMapping
-    public ResponseEntity<List<ServicoResponse>> listar(
+    public ResponseEntity<PaginaResponse<ServicoResponse>> listar(
             @RequestParam(required = false) String categoria,
-            @RequestParam(required = false) Long empreendedorId
+            @RequestParam(required = false) Long empreendedorId,
+            @RequestParam(required = false) String busca,
+            @ParameterObject Pageable pageable
     ) {
-        return ResponseEntity.ok(service.listar(categoria, empreendedorId));
+        return ResponseEntity.ok(service.listar(categoria, empreendedorId, busca, pageable));
     }
 
     @GetMapping("/{id}")

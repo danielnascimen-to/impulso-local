@@ -2,6 +2,9 @@ package com.transformafuturos.impulsolocal.service;
 
 import com.transformafuturos.impulsolocal.dto.EmpreendedorRequest;
 import com.transformafuturos.impulsolocal.dto.EmpreendedorResponse;
+import com.transformafuturos.impulsolocal.dto.ModeracaoEmpreendedorRequest;
+import com.transformafuturos.impulsolocal.dto.PaginaResponse;
+import com.transformafuturos.impulsolocal.enums.StatusModeracao;
 import com.transformafuturos.impulsolocal.exception.AcessoNegadoException;
 import com.transformafuturos.impulsolocal.exception.ConflitoException;
 import com.transformafuturos.impulsolocal.exception.CredenciaisInvalidasException;
@@ -12,13 +15,22 @@ import com.transformafuturos.impulsolocal.repository.EmpreendedorRepository;
 import com.transformafuturos.impulsolocal.repository.UsuarioRepository;
 import com.transformafuturos.impulsolocal.security.ContextoAutenticacao;
 import com.transformafuturos.impulsolocal.security.UsuarioPrincipal;
+import com.transformafuturos.impulsolocal.util.PageUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
+import java.util.Set;
 
 @Service
 public class EmpreendedorService {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id", "nome", "nomeNegocio", "ramoAtuacao", "localizacao", "status", "criadoEm"
+    );
+    private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "id");
 
     private final EmpreendedorRepository repository;
     private final UsuarioRepository usuarioRepository;
@@ -35,21 +47,64 @@ public class EmpreendedorService {
     }
 
     @Transactional(readOnly = true)
-    public List<EmpreendedorResponse> listar(String ramo, String localizacao) {
-        String filtroRamo = normalizarFiltro(ramo);
-        String filtroLocalizacao = normalizarFiltro(localizacao);
+    public PaginaResponse<EmpreendedorResponse> listarPublicos(
+            String ramo,
+            String localizacao,
+            String busca,
+            Pageable pageable
+    ) {
+        Pageable safePageable = PageUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
+        Page<EmpreendedorResponse> page = repository
+                .buscarPorStatusEFiltros(
+                        StatusModeracao.APROVADO,
+                        normalizarFiltro(ramo),
+                        normalizarFiltro(localizacao),
+                        normalizarFiltro(busca),
+                        safePageable
+                )
+                .map(this::toResponse);
 
-        return repository.buscarComFiltros(filtroRamo, filtroLocalizacao)
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        return PaginaResponse.fromPage(page);
+    }
+
+    @Transactional(readOnly = true)
+    public PaginaResponse<EmpreendedorResponse> listarMeus(Pageable pageable) {
+        UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
+                .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
+
+        Pageable safePageable = PageUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
+        Page<EmpreendedorResponse> page = repository
+                .buscarPorUsuarioId(principal.getId(), safePageable)
+                .map(e -> EmpreendedorResponse.fromEntity(e, true));
+
+        return PaginaResponse.fromPage(page);
+    }
+
+    @Transactional(readOnly = true)
+    public PaginaResponse<EmpreendedorResponse> listarParaAdmin(
+            StatusModeracao status,
+            String busca,
+            Pageable pageable
+    ) {
+        Pageable safePageable = PageUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
+        Page<EmpreendedorResponse> page = repository
+                .buscarParaAdmin(status, normalizarFiltro(busca), safePageable)
+                .map(e -> EmpreendedorResponse.fromEntity(e, true));
+
+        return PaginaResponse.fromPage(page);
     }
 
     @Transactional(readOnly = true)
     public EmpreendedorResponse buscarPorId(Long id) {
         Empreendedor empreendedor = repository.buscarPorIdComUsuario(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor não encontrado."));
-        return toResponse(empreendedor);
+
+        boolean podeGerenciar = contextoAutenticacao.podeGerenciar(extrairDonoId(empreendedor));
+        if (empreendedor.getStatus() != StatusModeracao.APROVADO && !podeGerenciar) {
+            throw new RecursoNaoEncontradoException("Empreendedor não encontrado.");
+        }
+
+        return EmpreendedorResponse.fromEntity(empreendedor, podeGerenciar);
     }
 
     @Transactional
@@ -68,6 +123,8 @@ public class EmpreendedorService {
         Empreendedor empreendedor = new Empreendedor();
         aplicarDados(empreendedor, request, email);
         empreendedor.setUsuario(dono);
+        empreendedor.setStatus(principal.isAdmin() ? StatusModeracao.APROVADO : StatusModeracao.PENDENTE);
+        empreendedor.setMotivoRejeicao(null);
 
         Empreendedor salvo = repository.save(empreendedor);
         return EmpreendedorResponse.fromEntity(salvo, true);
@@ -87,8 +144,37 @@ public class EmpreendedorService {
 
         aplicarDados(empreendedor, request, email);
 
+        boolean isAdmin = contextoAutenticacao.obterUsuarioLogado()
+                .map(UsuarioPrincipal::isAdmin)
+                .orElse(false);
+
+        if (!isAdmin) {
+            empreendedor.setStatus(StatusModeracao.PENDENTE);
+            empreendedor.setMotivoRejeicao(null);
+        }
+
         Empreendedor atualizado = repository.save(empreendedor);
         return EmpreendedorResponse.fromEntity(atualizado, true);
+    }
+
+    @Transactional
+    public EmpreendedorResponse moderar(Long id, ModeracaoEmpreendedorRequest request) {
+        Empreendedor empreendedor = repository.buscarPorIdComUsuario(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor não encontrado."));
+
+        if (request.status() == StatusModeracao.REJEITADO) {
+            if (request.motivoRejeicao() == null || request.motivoRejeicao().isBlank()) {
+                throw new IllegalArgumentException("Informe o motivo da rejeição.");
+            }
+            empreendedor.setStatus(StatusModeracao.REJEITADO);
+            empreendedor.setMotivoRejeicao(request.motivoRejeicao().trim());
+        } else {
+            empreendedor.setStatus(request.status());
+            empreendedor.setMotivoRejeicao(null);
+        }
+
+        Empreendedor salvo = repository.save(empreendedor);
+        return EmpreendedorResponse.fromEntity(salvo, true);
     }
 
     @Transactional
@@ -102,8 +188,8 @@ public class EmpreendedorService {
     }
 
     private EmpreendedorResponse toResponse(Empreendedor e) {
-        boolean podeVerEmail = contextoAutenticacao.podeVerEmailCompleto(extrairDonoId(e));
-        return EmpreendedorResponse.fromEntity(e, podeVerEmail);
+        boolean podeVerPrivado = contextoAutenticacao.podeVerEmailCompleto(extrairDonoId(e));
+        return EmpreendedorResponse.fromEntity(e, podeVerPrivado);
     }
 
     private void validarPropriedade(Empreendedor empreendedor, String mensagemErro) {

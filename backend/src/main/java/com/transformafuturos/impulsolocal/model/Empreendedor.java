@@ -1,7 +1,10 @@
 package com.transformafuturos.impulsolocal.model;
 
+import com.transformafuturos.impulsolocal.enums.StatusModeracao;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -39,6 +42,13 @@ public class Empreendedor {
     @Column(nullable = false, length = 120)
     private String localizacao;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private StatusModeracao status = StatusModeracao.PENDENTE;
+
+    @Column(name = "motivo_rejeicao", length = 255)
+    private String motivoRejeicao;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "usuario_id")
     private Usuario usuario;
@@ -53,6 +63,9 @@ public class Empreendedor {
     protected void onCreate() {
         if (this.criadoEm == null) {
             this.criadoEm = LocalDateTime.now();
+        }
+        if (this.status == null) {
+            this.status = StatusModeracao.PENDENTE;
         }
     }
 
@@ -110,6 +123,22 @@ public class Empreendedor {
 
     public void setLocalizacao(String localizacao) {
         this.localizacao = localizacao;
+    }
+
+    public StatusModeracao getStatus() {
+        return status;
+    }
+
+    public void setStatus(StatusModeracao status) {
+        this.status = status;
+    }
+
+    public String getMotivoRejeicao() {
+        return motivoRejeicao;
+    }
+
+    public void setMotivoRejeicao(String motivoRejeicao) {
+        this.motivoRejeicao = motivoRejeicao;
     }
 
     public Usuario getUsuario() {

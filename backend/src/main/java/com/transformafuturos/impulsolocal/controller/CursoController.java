@@ -2,8 +2,11 @@ package com.transformafuturos.impulsolocal.controller;
 
 import com.transformafuturos.impulsolocal.dto.CursoRequest;
 import com.transformafuturos.impulsolocal.dto.CursoResponse;
+import com.transformafuturos.impulsolocal.dto.PaginaResponse;
 import com.transformafuturos.impulsolocal.service.CursoService;
 import jakarta.validation.Valid;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,7 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/cursos")
@@ -30,11 +32,12 @@ public class CursoController {
     }
 
     @GetMapping
-    public ResponseEntity<List<CursoResponse>> listar(
+    public ResponseEntity<PaginaResponse<CursoResponse>> listar(
             @RequestParam(required = false) String categoria,
-            @RequestParam(required = false) String busca
+            @RequestParam(required = false) String busca,
+            @ParameterObject Pageable pageable
     ) {
-        return ResponseEntity.ok(service.listar(categoria, busca));
+        return ResponseEntity.ok(service.listar(categoria, busca, pageable));
     }
 
     @GetMapping("/{id}")
