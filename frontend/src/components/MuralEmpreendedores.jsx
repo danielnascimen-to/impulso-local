@@ -1,0 +1,345 @@
+import { useEffect, useState } from 'react';
+import { api } from '../services/api';
+import {
+  buildInstagramLink,
+  buildWhatsAppUrl,
+  formatTipoAtendimento,
+  sanitizeExternalUrl,
+  TIPO_ATENDIMENTO_OPTIONS
+} from '../utils/contactHelpers';
+import { mergeUnique } from '../utils/filterHelpers';
+import { AutocompleteInput } from './AutocompleteInput';
+import { Pagination } from './Pagination';
+
+const RAMOS_SUGERIDOS = [
+  'Gastronomia Artesanal',
+  'Moda e Costura',
+  'Manutenção de Eletrônicos',
+  'Tecnologia',
+  'Beleza e Estética',
+  'Artesanato',
+  'Serviços Gerais'
+];
+
+const LOCALIZACOES_SUGERIDAS = [
+  'Niterói',
+  'Icaraí - Niterói/RJ',
+  'Fonseca - Niterói/RJ',
+  'Barreto - Niterói/RJ',
+  'Centro - Niterói/RJ',
+  'Santa Rosa - Niterói/RJ',
+  'São Gonçalo/RJ'
+];
+
+export function MuralEmpreendedores({ onVerServicos }) {
+  const [busca, setBusca] = useState('');
+  const [ramo, setRamo] = useState('');
+  const [localizacao, setLocalizacao] = useState('');
+  const [tipoAtendimento, setTipoAtendimento] = useState('');
+  const [filtrosAplicados, setFiltrosAplicados] = useState({
+    busca: '',
+    ramo: '',
+    localizacao: '',
+    tipoAtendimento: ''
+  });
+  const [page, setPage] = useState(0);
+  const [dados, setDados] = useState({
+    content: [],
+    page: 0,
+    totalPages: 0,
+    totalElements: 0
+  });
+  const [sugestoes, setSugestoes] = useState({
+    busca: RAMOS_SUGERIDOS,
+    ramo: RAMOS_SUGERIDOS,
+    localizacao: LOCALIZACOES_SUGERIDAS
+  });
+  const [loading, setLoading] = useState(true);
+  const [erro, setErro] = useState('');
+
+  useEffect(() => {
+    let ativo = true;
+    api
+      .listarEmpreendedores({ page: 0, size: 50 })
+      .then((res) => {
+        if (!ativo) return;
+        const itens = res?.content || [];
+        const ramosReais = itens.map((e) => e.ramoAtuacao);
+        const locaisReais = itens.map((e) => e.localizacao);
+        const negociosReais = itens.map((e) => e.nomeNegocio);
+
+        setSugestoes({
+          busca: mergeUnique(negociosReais, ramosReais, RAMOS_SUGERIDOS, locaisReais),
+          ramo: mergeUnique(ramosReais, RAMOS_SUGERIDOS),
+          localizacao: mergeUnique(locaisReais, LOCALIZACOES_SUGERIDAS)
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setFiltrosAplicados((prev) => {
+        if (
+          prev.busca === busca &&
+          prev.ramo === ramo &&
+          prev.localizacao === localizacao &&
+          prev.tipoAtendimento === tipoAtendimento
+        ) {
+          return prev;
+        }
+        setPage(0);
+        return { busca, ramo, localizacao, tipoAtendimento };
+      });
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [busca, ramo, localizacao, tipoAtendimento]);
+
+  useEffect(() => {
+    let ativo = true;
+    setLoading(true);
+    setErro('');
+
+    api
+      .listarEmpreendedores({
+        busca: filtrosAplicados.busca,
+        ramo: filtrosAplicados.ramo,
+        localizacao: filtrosAplicados.localizacao,
+        tipoAtendimento: filtrosAplicados.tipoAtendimento,
+        page,
+        size: 12
+      })
+      .then((res) => {
+        if (ativo) setDados(res);
+      })
+      .catch((err) => {
+        if (ativo) setErro(err.message);
+      })
+      .finally(() => {
+        if (ativo) setLoading(false);
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [filtrosAplicados, page]);
+
+  function aplicarImediato(proximo) {
+    setPage(0);
+    setFiltrosAplicados(proximo);
+  }
+
+  function limparFiltros() {
+    setBusca('');
+    setRamo('');
+    setLocalizacao('');
+    setTipoAtendimento('');
+    aplicarImediato({ busca: '', ramo: '', localizacao: '', tipoAtendimento: '' });
+  }
+
+  function selecionarRamoRapido(valor) {
+    const novoRamo = ramo === valor ? '' : valor;
+    setRamo(novoRamo);
+    aplicarImediato({ busca, ramo: novoRamo, localizacao, tipoAtendimento });
+  }
+
+  const temFiltroAtivo = Boolean(busca || ramo || localizacao || tipoAtendimento);
+
+  return (
+    <section className="section">
+      <div className="hero-banner">
+        <div>
+          <h1>Mural de Empreendedores Locais</h1>
+          <p>
+            Descubra negócios verificados em Niterói e região. Todos os perfis exibidos
+            passam por moderação antes da publicação.
+          </p>
+        </div>
+      </div>
+
+      <form
+        className="filter-bar filter-bar-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          aplicarImediato({ busca, ramo, localizacao, tipoAtendimento });
+        }}
+      >
+        <AutocompleteInput
+          placeholder="Buscar por negócio, nome, ramo ou bairro..."
+          value={busca}
+          options={sugestoes.busca}
+          onChange={setBusca}
+          onSelect={(val) =>
+            aplicarImediato({ busca: val, ramo, localizacao, tipoAtendimento })
+          }
+        />
+        <AutocompleteInput
+          placeholder="Ramo (clique para ver temas)"
+          value={ramo}
+          options={sugestoes.ramo}
+          onChange={setRamo}
+          onSelect={(val) =>
+            aplicarImediato({ busca, ramo: val, localizacao, tipoAtendimento })
+          }
+        />
+        <AutocompleteInput
+          placeholder="Localização (ex: Niterói, Fonseca)"
+          value={localizacao}
+          options={sugestoes.localizacao}
+          onChange={setLocalizacao}
+          onSelect={(val) =>
+            aplicarImediato({ busca, ramo, localizacao: val, tipoAtendimento })
+          }
+        />
+        <select
+          aria-label="Filtrar por tipo de atendimento"
+          value={tipoAtendimento}
+          onChange={(e) => {
+            const val = e.target.value;
+            setTipoAtendimento(val);
+            aplicarImediato({ busca, ramo, localizacao, tipoAtendimento: val });
+          }}
+        >
+          <option value="">Todos os atendimentos</option>
+          {TIPO_ATENDIMENTO_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+        <div className="filter-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={!temFiltroAtivo}
+            onClick={limparFiltros}
+          >
+            Limpar
+          </button>
+        </div>
+      </form>
+
+      <div className="chip-row">
+        {sugestoes.ramo.slice(0, 7).map((item) => (
+          <button
+            key={item}
+            type="button"
+            className={ramo === item ? 'chip active' : 'chip'}
+            onClick={() => selecionarRamoRapido(item)}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+
+      {erro && <div className="alert alert-error">{erro}</div>}
+
+      {loading ? (
+        <div className="state-box">Filtrando empreendedores...</div>
+      ) : dados.content.length === 0 ? (
+        <div className="state-box">
+          Nenhum empreendedor aprovado encontrado com esses filtros.
+        </div>
+      ) : (
+        <>
+          <div className="card-grid">
+            {dados.content.map((emp) => {
+              const whatsUrl = buildWhatsAppUrl(emp.telefone, emp.nomeNegocio);
+              const insta = buildInstagramLink(emp.instagram);
+              const siteUrl = sanitizeExternalUrl(emp.sitePortfolio);
+
+              return (
+                <article key={emp.id} className="card">
+                  <div className="card-top">
+                    <span className="badge badge-ramo">{emp.ramoAtuacao}</span>
+                    <span className="badge badge-attendance">
+                      {formatTipoAtendimento(emp.tipoAtendimento)}
+                    </span>
+                  </div>
+                  <h2 className="card-title">{emp.nomeNegocio}</h2>
+                  <p className="card-subtitle">Por {emp.nome}</p>
+
+                  <dl className="meta-list">
+                    <div>
+                      <dt>Localização</dt>
+                      <dd>{emp.localizacao}</dd>
+                    </div>
+                    <div>
+                      <dt>Telefone</dt>
+                      <dd>{emp.telefone}</dd>
+                    </div>
+                    <div>
+                      <dt>E-mail</dt>
+                      <dd>
+                        <a href={`mailto:${emp.email}`} className="inline-link">
+                          {emp.email}
+                        </a>
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {(insta || siteUrl) && (
+                    <div className="social-links">
+                      {insta && (
+                        <a
+                          href={insta.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="link-pill"
+                        >
+                          Instagram {insta.handle}
+                        </a>
+                      )}
+                      {siteUrl && (
+                        <a
+                          href={siteUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="link-pill"
+                        >
+                          Portfólio / Site ↗
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="card-footer card-actions-row">
+                    {whatsUrl && (
+                      <a
+                        href={whatsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-whatsapp"
+                      >
+                        WhatsApp
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => onVerServicos(emp)}
+                    >
+                      Ver serviços
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <Pagination
+            page={dados.page}
+            totalPages={dados.totalPages}
+            totalElements={dados.totalElements}
+            onPageChange={setPage}
+          />
+        </>
+      )}
+    </section>
+  );
+}

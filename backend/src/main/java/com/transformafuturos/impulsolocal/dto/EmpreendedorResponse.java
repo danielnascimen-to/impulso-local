@@ -1,8 +1,8 @@
 package com.transformafuturos.impulsolocal.dto;
 
 import com.transformafuturos.impulsolocal.enums.StatusModeracao;
+import com.transformafuturos.impulsolocal.enums.TipoAtendimento;
 import com.transformafuturos.impulsolocal.model.Empreendedor;
-import com.transformafuturos.impulsolocal.security.EmailMasker;
 
 import java.time.LocalDateTime;
 
@@ -14,6 +14,9 @@ public record EmpreendedorResponse(
         String telefone,
         String email,
         String localizacao,
+        TipoAtendimento tipoAtendimento,
+        String instagram,
+        String sitePortfolio,
         StatusModeracao status,
         String motivoRejeicao,
         Long usuarioId,
@@ -21,9 +24,6 @@ public record EmpreendedorResponse(
 ) {
     public static EmpreendedorResponse fromEntity(Empreendedor e, boolean exibirDadosPrivados) {
         Long donoId = e.getUsuario() != null ? e.getUsuario().getId() : null;
-        String emailVisivel = exibirDadosPrivados
-                ? e.getEmail()
-                : EmailMasker.mascarar(e.getEmail());
         String motivoVisivel = exibirDadosPrivados ? e.getMotivoRejeicao() : null;
 
         return new EmpreendedorResponse(
@@ -32,8 +32,11 @@ public record EmpreendedorResponse(
                 e.getNomeNegocio(),
                 e.getRamoAtuacao(),
                 e.getTelefone(),
-                emailVisivel,
+                e.getEmail(),
                 e.getLocalizacao(),
+                e.getTipoAtendimento(),
+                e.getInstagram(),
+                e.getSitePortfolio(),
                 e.getStatus(),
                 motivoVisivel,
                 donoId,

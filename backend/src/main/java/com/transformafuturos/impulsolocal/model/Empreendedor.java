@@ -1,6 +1,7 @@
 package com.transformafuturos.impulsolocal.model;
 
 import com.transformafuturos.impulsolocal.enums.StatusModeracao;
+import com.transformafuturos.impulsolocal.enums.TipoAtendimento;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -43,6 +44,16 @@ public class Empreendedor {
     private String localizacao;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "tipo_atendimento", nullable = false, length = 20)
+    private TipoAtendimento tipoAtendimento = TipoAtendimento.PRESENCIAL;
+
+    @Column(length = 60)
+    private String instagram;
+
+    @Column(name = "site_portfolio", length = 255)
+    private String sitePortfolio;
+
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private StatusModeracao status = StatusModeracao.PENDENTE;
 
@@ -66,6 +77,9 @@ public class Empreendedor {
         }
         if (this.status == null) {
             this.status = StatusModeracao.PENDENTE;
+        }
+        if (this.tipoAtendimento == null) {
+            this.tipoAtendimento = TipoAtendimento.PRESENCIAL;
         }
     }
 
@@ -123,6 +137,30 @@ public class Empreendedor {
 
     public void setLocalizacao(String localizacao) {
         this.localizacao = localizacao;
+    }
+
+    public TipoAtendimento getTipoAtendimento() {
+        return tipoAtendimento;
+    }
+
+    public void setTipoAtendimento(TipoAtendimento tipoAtendimento) {
+        this.tipoAtendimento = tipoAtendimento;
+    }
+
+    public String getInstagram() {
+        return instagram;
+    }
+
+    public void setInstagram(String instagram) {
+        this.instagram = instagram;
+    }
+
+    public String getSitePortfolio() {
+        return sitePortfolio;
+    }
+
+    public void setSitePortfolio(String sitePortfolio) {
+        this.sitePortfolio = sitePortfolio;
     }
 
     public StatusModeracao getStatus() {

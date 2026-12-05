@@ -1,6 +1,7 @@
 package com.transformafuturos.impulsolocal.repository;
 
 import com.transformafuturos.impulsolocal.enums.StatusModeracao;
+import com.transformafuturos.impulsolocal.enums.TipoAtendimento;
 import com.transformafuturos.impulsolocal.model.Empreendedor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -23,6 +24,7 @@ public interface EmpreendedorRepository extends JpaRepository<Empreendedor, Long
                     WHERE e.status = :status
                       AND (:ramo IS NULL OR LOWER(e.ramoAtuacao) LIKE LOWER(CONCAT('%', :ramo, '%')))
                       AND (:localizacao IS NULL OR LOWER(e.localizacao) LIKE LOWER(CONCAT('%', :localizacao, '%')))
+                      AND (:tipoAtendimento IS NULL OR e.tipoAtendimento = :tipoAtendimento)
                       AND (:busca IS NULL
                            OR LOWER(e.nome) LIKE LOWER(CONCAT('%', :busca, '%'))
                            OR LOWER(e.nomeNegocio) LIKE LOWER(CONCAT('%', :busca, '%'))
@@ -34,6 +36,7 @@ public interface EmpreendedorRepository extends JpaRepository<Empreendedor, Long
                     WHERE e.status = :status
                       AND (:ramo IS NULL OR LOWER(e.ramoAtuacao) LIKE LOWER(CONCAT('%', :ramo, '%')))
                       AND (:localizacao IS NULL OR LOWER(e.localizacao) LIKE LOWER(CONCAT('%', :localizacao, '%')))
+                      AND (:tipoAtendimento IS NULL OR e.tipoAtendimento = :tipoAtendimento)
                       AND (:busca IS NULL
                            OR LOWER(e.nome) LIKE LOWER(CONCAT('%', :busca, '%'))
                            OR LOWER(e.nomeNegocio) LIKE LOWER(CONCAT('%', :busca, '%'))
@@ -45,6 +48,7 @@ public interface EmpreendedorRepository extends JpaRepository<Empreendedor, Long
             @Param("status") StatusModeracao status,
             @Param("ramo") String ramo,
             @Param("localizacao") String localizacao,
+            @Param("tipoAtendimento") TipoAtendimento tipoAtendimento,
             @Param("busca") String busca,
             Pageable pageable
     );

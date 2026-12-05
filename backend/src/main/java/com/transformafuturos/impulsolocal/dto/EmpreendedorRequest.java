@@ -1,7 +1,9 @@
 package com.transformafuturos.impulsolocal.dto;
 
+import com.transformafuturos.impulsolocal.enums.TipoAtendimento;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record EmpreendedorRequest(
@@ -28,6 +30,18 @@ public record EmpreendedorRequest(
 
         @NotBlank(message = "A localização é obrigatória.")
         @Size(max = 120, message = "A localização deve ter no máximo 120 caracteres.")
-        String localizacao
+        String localizacao,
+
+        TipoAtendimento tipoAtendimento,
+
+        @Size(max = 60, message = "O Instagram deve ter no máximo 60 caracteres.")
+        String instagram,
+
+        @Size(max = 255, message = "O link de portfólio/site deve ter no máximo 255 caracteres.")
+        @Pattern(
+                regexp = "^\\s*$|^https?://\\S+.*$",
+                message = "O site/portfólio deve começar com http:// ou https://"
+        )
+        String sitePortfolio
 ) {
 }

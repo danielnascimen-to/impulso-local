@@ -5,6 +5,7 @@ import com.transformafuturos.impulsolocal.dto.EmpreendedorResponse;
 import com.transformafuturos.impulsolocal.dto.ModeracaoEmpreendedorRequest;
 import com.transformafuturos.impulsolocal.dto.PaginaResponse;
 import com.transformafuturos.impulsolocal.enums.StatusModeracao;
+import com.transformafuturos.impulsolocal.enums.TipoAtendimento;
 import com.transformafuturos.impulsolocal.exception.AcessoNegadoException;
 import com.transformafuturos.impulsolocal.exception.ConflitoException;
 import com.transformafuturos.impulsolocal.exception.CredenciaisInvalidasException;
@@ -23,14 +24,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 public class EmpreendedorService {
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
-            "id", "nome", "nomeNegocio", "ramoAtuacao", "localizacao", "status", "criadoEm"
+            "id", "nome", "nomeNegocio", "ramoAtuacao", "localizacao", "tipoAtendimento", "status", "criadoEm"
     );
     private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "id");
+    private static final Pattern INSTAGRAM_HANDLE_PATTERN = Pattern.compile("^[A-Za-z0-9._]{1,30}$");
 
     private final EmpreendedorRepository repository;
     private final UsuarioRepository usuarioRepository;
@@ -50,6 +53,7 @@ public class EmpreendedorService {
     public PaginaResponse<EmpreendedorResponse> listarPublicos(
             String ramo,
             String localizacao,
+            TipoAtendimento tipoAtendimento,
             String busca,
             Pageable pageable
     ) {
@@ -59,6 +63,7 @@ public class EmpreendedorService {
                         StatusModeracao.APROVADO,
                         normalizarFiltro(ramo),
                         normalizarFiltro(localizacao),
+                        tipoAtendimento,
                         normalizarFiltro(busca),
                         safePageable
                 )
@@ -209,6 +214,39 @@ public class EmpreendedorService {
         entity.setTelefone(request.telefone().trim());
         entity.setEmail(emailNormalizado);
         entity.setLocalizacao(request.localizacao().trim());
+        entity.setTipoAtendimento(
+                request.tipoAtendimento() != null ? request.tipoAtendimento() : TipoAtendimento.PRESENCIAL
+        );
+        entity.setInstagram(normalizarInstagram(request.instagram()));
+        entity.setSitePortfolio(normalizarSitePortfolio(request.sitePortfolio()));
+    }
+
+    private String normalizarInstagram(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        String limpo = valor.trim()
+                .replaceFirst("(?i)^https?://(www\\.)?instagram\\.com/", "")
+                .replaceFirst("[/?#].*$", "")
+                .replaceFirst("^@+", "");
+
+        if (!INSTAGRAM_HANDLE_PATTERN.matcher(limpo).matches()) {
+            throw new IllegalArgumentException(
+                    "Instagram inválido. Informe apenas o @usuário (letras, números, ponto ou underline)."
+            );
+        }
+        return "@" + limpo;
+    }
+
+    private String normalizarSitePortfolio(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        String limpo = valor.trim();
+        if (!limpo.startsWith("http://") && !limpo.startsWith("https://")) {
+            throw new IllegalArgumentException("O site/portfólio deve começar com http:// ou https://");
+        }
+        return limpo;
     }
 
     private String normalizarFiltro(String valor) {

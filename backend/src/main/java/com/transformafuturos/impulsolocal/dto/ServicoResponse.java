@@ -1,5 +1,6 @@
 package com.transformafuturos.impulsolocal.dto;
 
+import com.transformafuturos.impulsolocal.enums.TipoAtendimento;
 import com.transformafuturos.impulsolocal.model.Empreendedor;
 import com.transformafuturos.impulsolocal.model.Servico;
 
@@ -15,7 +16,13 @@ public record ServicoResponse(
         Long empreendedorId,
         String nomeEmpreendedor,
         String nomeNegocio,
+        String ramoAtuacao,
+        String telefone,
+        String email,
         String localizacao,
+        TipoAtendimento tipoAtendimento,
+        String instagram,
+        String sitePortfolio,
         LocalDateTime criadoEm
 ) {
     public static ServicoResponse fromEntity(Servico s) {
@@ -29,7 +36,13 @@ public record ServicoResponse(
                 e.getId(),
                 e.getNome(),
                 e.getNomeNegocio(),
+                e.getRamoAtuacao(),
+                e.getTelefone(),
+                e.getEmail(),
                 e.getLocalizacao(),
+                e.getTipoAtendimento(),
+                e.getInstagram(),
+                e.getSitePortfolio(),
                 s.getCriadoEm()
         );
     }

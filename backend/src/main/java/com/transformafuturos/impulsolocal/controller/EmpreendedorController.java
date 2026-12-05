@@ -3,6 +3,7 @@ package com.transformafuturos.impulsolocal.controller;
 import com.transformafuturos.impulsolocal.dto.EmpreendedorRequest;
 import com.transformafuturos.impulsolocal.dto.EmpreendedorResponse;
 import com.transformafuturos.impulsolocal.dto.PaginaResponse;
+import com.transformafuturos.impulsolocal.enums.TipoAtendimento;
 import com.transformafuturos.impulsolocal.service.EmpreendedorService;
 import jakarta.validation.Valid;
 import org.springdoc.core.annotations.ParameterObject;
@@ -35,10 +36,11 @@ public class EmpreendedorController {
     public ResponseEntity<PaginaResponse<EmpreendedorResponse>> listar(
             @RequestParam(required = false) String ramo,
             @RequestParam(required = false) String localizacao,
+            @RequestParam(required = false) TipoAtendimento tipoAtendimento,
             @RequestParam(required = false) String busca,
             @ParameterObject Pageable pageable
     ) {
-        return ResponseEntity.ok(service.listarPublicos(ramo, localizacao, busca, pageable));
+        return ResponseEntity.ok(service.listarPublicos(ramo, localizacao, tipoAtendimento, busca, pageable));
     }
 
     @GetMapping("/meus")
