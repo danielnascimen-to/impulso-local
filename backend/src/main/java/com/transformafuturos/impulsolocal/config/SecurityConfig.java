@@ -116,6 +116,8 @@ public class SecurityConfig {
 
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/empreendedores/meus").hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/empreendedores/*/mensagens").hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/mensagens-moderacao/**").hasAnyRole("USER", "ADMIN")
 
                         .requestMatchers(HttpMethod.GET, "/api/empreendedores/**", "/api/servicos/**", "/api/cursos/**").permitAll()
 
