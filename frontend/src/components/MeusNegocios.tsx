@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent
+} from 'react';
 import { api, ApiError, getErrorMessage } from '../services/api';
 import type {
   Empreendedor,
@@ -14,7 +21,9 @@ import {
   sanitizeExternalUrl,
   TIPO_ATENDIMENTO_OPTIONS
 } from '../utils/contactHelpers';
+import { compressImageFile, sanitizeImageUrl } from '../utils/imageHelpers';
 import { ChatModeracao } from './ChatModeracao';
+import { GerenciarServicosNegocio } from './GerenciarServicosNegocio';
 import { Pagination } from './Pagination';
 
 interface EmpreendedorFormState {
@@ -27,6 +36,7 @@ interface EmpreendedorFormState {
   tipoAtendimento: TipoAtendimento;
   instagram: string;
   sitePortfolio: string;
+  imagemUrl: string;
 }
 
 const INITIAL_FORM: EmpreendedorFormState = {
@@ -38,7 +48,8 @@ const INITIAL_FORM: EmpreendedorFormState = {
   localizacao: 'Niterói - RJ',
   tipoAtendimento: 'PRESENCIAL',
   instagram: '',
-  sitePortfolio: ''
+  sitePortfolio: '',
+  imagemUrl: ''
 };
 
 function statusBadgeClass(status: StatusModeracao): string {
@@ -63,6 +74,7 @@ export function MeusNegocios({
   const [form, setForm] = useState<EmpreendedorFormState>(INITIAL_FORM);
   const [editando, setEditando] = useState<Empreendedor | null>(null);
   const [chatAbertoId, setChatAbertoId] = useState<number | null>(null);
+  const [servicosAbertoId, setServicosAbertoId] = useState<number | null>(null);
   const [page, setPage] = useState(0);
   const [dados, setDados] = useState<PaginaResponse<Empreendedor>>({
     content: [],
@@ -72,10 +84,12 @@ export function MeusNegocios({
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [processandoImagem, setProcessandoImagem] = useState(false);
   const [erro, setErro] = useState('');
   const [camposErro, setCamposErro] = useState<Record<string, string> | null>(null);
   const [sucesso, setSucesso] = useState('');
   const formPanelRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const carregar = useCallback(async (paginaAtual: number) => {
     setLoading(true);
@@ -115,8 +129,12 @@ export function MeusNegocios({
       localizacao: emp.localizacao || 'Niterói - RJ',
       tipoAtendimento: emp.tipoAtendimento || 'PRESENCIAL',
       instagram: emp.instagram || '',
-      sitePortfolio: emp.sitePortfolio || ''
+      sitePortfolio: emp.sitePortfolio || '',
+      imagemUrl: emp.imagemUrl || ''
     });
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
     if (formPanelRef.current) {
       formPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -127,6 +145,28 @@ export function MeusNegocios({
     setForm(INITIAL_FORM);
     setErro('');
     setCamposErro(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }
+
+  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setProcessandoImagem(true);
+    setErro('');
+    try {
+      const optimized = await compressImageFile(file);
+      setForm((prev) => ({ ...prev, imagemUrl: optimized }));
+    } catch (err) {
+      setErro(getErrorMessage(err, 'Erro ao processar a imagem.'));
+    } finally {
+      setProcessandoImagem(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -140,7 +180,8 @@ export function MeusNegocios({
       const payload: EmpreendedorPayload = {
         ...form,
         instagram: form.instagram.trim() || null,
-        sitePortfolio: form.sitePortfolio.trim() || null
+        sitePortfolio: form.sitePortfolio.trim() || null,
+        imagemUrl: form.imagemUrl.trim() || null
       };
 
       if (editando) {
@@ -172,14 +213,16 @@ export function MeusNegocios({
     }
   }
 
+  const previewUrl = sanitizeImageUrl(form.imagemUrl);
+  const isUploadedDataUrl = form.imagemUrl.startsWith('data:image/');
+
   return (
     <section className="section">
       <div className="section-header">
         <div>
           <h1>Meus Negócios</h1>
           <p>
-            Cadastre seu empreendimento e acompanhe a aprovação. Novos cadastros e edições
-            passam pela análise da administração antes de aparecerem no mural público.
+            Cadastre seu empreendimento, envie uma logo ou foto do serviço e acompanhe a aprovação.
           </p>
         </div>
       </div>
@@ -238,6 +281,70 @@ export function MeusNegocios({
           )}
 
           <form className="form-stack" onSubmit={handleSubmit}>
+            <div className="image-upload-box">
+              <div className="image-upload-header">
+                <strong>Logo, foto do negócio ou imagem do serviço (opcional)</strong>
+                <span className="field-hint">
+                  Aparece no carrossel de destaques e na capa do seu card no Mural.
+                </span>
+              </div>
+
+              {previewUrl && (
+                <div className="image-preview-wrap">
+                  <img
+                    src={previewUrl}
+                    alt="Pré-visualização da imagem do negócio"
+                    className="image-preview"
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setForm((prev) => ({ ...prev, imagemUrl: '' }))}
+                  >
+                    Remover imagem
+                  </button>
+                </div>
+              )}
+
+              <div className="image-upload-actions">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="file-input-hidden"
+                  onChange={handleFileChange}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={processandoImagem}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {processandoImagem
+                    ? 'Otimizando foto...'
+                    : previewUrl
+                      ? 'Trocar foto do dispositivo'
+                      : 'Enviar foto do dispositivo'}
+                </button>
+                <span className="field-hint">PNG, JPG ou WebP (otimizado automaticamente)</span>
+              </div>
+
+              <label className="image-url-label">
+                Ou cole o link direto de uma imagem (https://...)
+                <input
+                  type="url"
+                  value={isUploadedDataUrl ? '' : form.imagemUrl}
+                  onChange={(e) => setForm({ ...form, imagemUrl: e.target.value })}
+                  placeholder={
+                    isUploadedDataUrl
+                      ? 'Foto enviada do dispositivo (clique em Remover para usar link)'
+                      : 'https://exemplo.com/foto-do-negocio.jpg'
+                  }
+                  disabled={isUploadedDataUrl}
+                />
+              </label>
+            </div>
+
             <label>
               Seu nome
               <input
@@ -333,7 +440,11 @@ export function MeusNegocios({
             </label>
 
             <div className="card-actions-row">
-              <button type="submit" className="btn btn-primary btn-full" disabled={saving}>
+              <button
+                type="submit"
+                className="btn btn-primary btn-full"
+                disabled={saving || processandoImagem}
+              >
                 {saving
                   ? 'Enviando...'
                   : editando
@@ -366,6 +477,7 @@ export function MeusNegocios({
                 {dados.content.map((emp) => {
                   const insta = buildInstagramLink(emp.instagram);
                   const siteUrl = sanitizeExternalUrl(emp.sitePortfolio);
+                  const imgUrl = sanitizeImageUrl(emp.imagemUrl);
                   const emEdicao = editando?.id === emp.id;
 
                   return (
@@ -373,16 +485,28 @@ export function MeusNegocios({
                       key={emp.id}
                       className={emEdicao ? 'list-card list-card-editing' : 'list-card'}
                     >
-                      <div className="card-top">
-                        <strong>{emp.nomeNegocio}</strong>
-                        <span className={statusBadgeClass(emp.status)}>{emp.status}</span>
+                      <div className="list-card-media-row">
+                        {imgUrl && (
+                          <img
+                            src={imgUrl}
+                            alt={`Foto de ${emp.nomeNegocio}`}
+                            className="list-card-thumb"
+                          />
+                        )}
+                        <div className="list-card-body">
+                          <div className="card-top">
+                            <strong>{emp.nomeNegocio}</strong>
+                            <span className={statusBadgeClass(emp.status)}>{emp.status}</span>
+                          </div>
+                          <p className="card-subtitle">
+                            {emp.ramoAtuacao} • {formatTipoAtendimento(emp.tipoAtendimento)} •{' '}
+                            {emp.localizacao}
+                          </p>
+                          <p className="small-meta">
+                            {emp.telefone} • {emp.email}
+                          </p>
+                        </div>
                       </div>
-                      <p className="card-subtitle">
-                        {emp.ramoAtuacao} • {formatTipoAtendimento(emp.tipoAtendimento)} • {emp.localizacao}
-                      </p>
-                      <p className="small-meta">
-                        {emp.telefone} • {emp.email}
-                      </p>
                       {(insta || siteUrl) && (
                         <div className="social-links social-links-compact">
                           {insta && (
@@ -426,6 +550,23 @@ export function MeusNegocios({
                             ? 'Corrigir e reenviar'
                             : 'Editar cadastro'}
                         </button>
+                        {emp.status === 'APROVADO' && (
+                          <button
+                            type="button"
+                            className={
+                              servicosAbertoId === emp.id
+                                ? 'btn btn-primary btn-sm'
+                                : 'btn btn-secondary btn-sm'
+                            }
+                            onClick={() =>
+                              setServicosAbertoId(servicosAbertoId === emp.id ? null : emp.id)
+                            }
+                          >
+                            {servicosAbertoId === emp.id
+                              ? 'Fechar produtos/serviços'
+                              : 'Produtos / Serviços'}
+                          </button>
+                        )}
                         <button
                           type="button"
                           className={
@@ -441,6 +582,12 @@ export function MeusNegocios({
                           {unreadMap[emp.id] && <span className="notif-badge">Nova</span>}
                         </button>
                       </div>
+                      {servicosAbertoId === emp.id && emp.status === 'APROVADO' && (
+                        <GerenciarServicosNegocio
+                          empreendedorId={emp.id}
+                          nomeNegocio={emp.nomeNegocio}
+                        />
+                      )}
                       {chatAbertoId === emp.id && (
                         <ChatModeracao
                           empreendedorId={emp.id}

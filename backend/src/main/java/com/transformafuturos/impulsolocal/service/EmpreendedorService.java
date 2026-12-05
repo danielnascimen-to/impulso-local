@@ -34,6 +34,9 @@ public class EmpreendedorService {
     );
     private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "id");
     private static final Pattern INSTAGRAM_HANDLE_PATTERN = Pattern.compile("^[A-Za-z0-9._]{1,30}$");
+    private static final Pattern SAFE_DATA_IMAGE_PATTERN = Pattern.compile(
+            "^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$"
+    );
 
     private final EmpreendedorRepository repository;
     private final UsuarioRepository usuarioRepository;
@@ -219,6 +222,7 @@ public class EmpreendedorService {
         );
         entity.setInstagram(normalizarInstagram(request.instagram()));
         entity.setSitePortfolio(normalizarSitePortfolio(request.sitePortfolio()));
+        entity.setImagemUrl(normalizarImagemUrl(request.imagemUrl()));
     }
 
     private String normalizarInstagram(String valor) {
@@ -247,6 +251,28 @@ public class EmpreendedorService {
             throw new IllegalArgumentException("O site/portfólio deve começar com http:// ou https://");
         }
         return limpo;
+    }
+
+    private String normalizarImagemUrl(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        String limpo = valor.trim();
+        if (limpo.startsWith("http://") || limpo.startsWith("https://")) {
+            if (limpo.length() > 1000) {
+                throw new IllegalArgumentException("O link da imagem deve ter no máximo 1000 caracteres.");
+            }
+            return limpo;
+        }
+        if (SAFE_DATA_IMAGE_PATTERN.matcher(limpo).matches()) {
+            if (limpo.length() > 600000) {
+                throw new IllegalArgumentException("A imagem enviada é muito grande. Tente uma foto menor.");
+            }
+            return limpo;
+        }
+        throw new IllegalArgumentException(
+                "Formato de imagem inválido. Envie um arquivo PNG, JPG ou WebP ou informe uma URL http(s)://."
+        );
     }
 
     private String normalizarFiltro(String valor) {

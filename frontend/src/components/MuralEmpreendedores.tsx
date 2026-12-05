@@ -9,8 +9,11 @@ import {
   TIPO_ATENDIMENTO_OPTIONS
 } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
+import { getInitials, getPlaceholderGradient, sanitizeImageUrl } from '../utils/imageHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
+import { MuralCarousel } from './MuralCarousel';
 import { Pagination } from './Pagination';
+import { WhatsAppButton } from './WhatsAppButton';
 
 const RAMOS_SUGERIDOS = [
   'Gastronomia Artesanal',
@@ -59,6 +62,7 @@ export function MuralEmpreendedores({
     totalPages: 0,
     totalElements: 0
   });
+  const [destaques, setDestaques] = useState<Empreendedor[]>([]);
   const [sugestoes, setSugestoes] = useState({
     busca: RAMOS_SUGERIDOS,
     ramo: RAMOS_SUGERIDOS,
@@ -74,6 +78,13 @@ export function MuralEmpreendedores({
       .then((res) => {
         if (!ativo) return;
         const itens = res?.content || [];
+        const ordenadosParaCarrossel = [...itens].sort((a, b) => {
+          const aTemImg = sanitizeImageUrl(a.imagemUrl) ? 1 : 0;
+          const bTemImg = sanitizeImageUrl(b.imagemUrl) ? 1 : 0;
+          return bTemImg - aTemImg;
+        });
+        setDestaques(ordenadosParaCarrossel);
+
         const ramosReais = itens.map((e) => e.ramoAtuacao);
         const locaisReais = itens.map((e) => e.localizacao);
         const negociosReais = itens.map((e) => e.nomeNegocio);
@@ -155,15 +166,7 @@ export function MuralEmpreendedores({
 
   return (
     <section className="section">
-      <div className="hero-banner">
-        <div>
-          <h1>Mural de Empreendedores Locais</h1>
-          <p>
-            Descubra negócios verificados em Niterói e região. Todos os perfis exibidos
-            passam por moderação antes da publicação.
-          </p>
-        </div>
-      </div>
+      <MuralCarousel empreendedores={destaques} onVerServicos={onVerServicos} />
 
       <form
         className="filter-bar filter-bar-4"
@@ -254,80 +257,96 @@ export function MuralEmpreendedores({
               const whatsUrl = buildWhatsAppUrl(emp.telefone, emp.nomeNegocio);
               const insta = buildInstagramLink(emp.instagram);
               const siteUrl = sanitizeExternalUrl(emp.sitePortfolio);
+              const imgUrl = sanitizeImageUrl(emp.imagemUrl);
 
               return (
-                <article key={emp.id} className="card">
-                  <div className="card-top">
-                    <span className="badge badge-ramo">{emp.ramoAtuacao}</span>
-                    <span className="badge badge-attendance">
+                <article key={emp.id} className="card card-with-cover">
+                  <div className="card-cover">
+                    {imgUrl ? (
+                      <img
+                        src={imgUrl}
+                        alt={`Imagem de ${emp.nomeNegocio}`}
+                        className="card-cover-img"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div
+                        className="card-cover-placeholder"
+                        style={{ background: getPlaceholderGradient(emp.nomeNegocio) }}
+                      >
+                        <span className="card-cover-initials">
+                          {getInitials(emp.nomeNegocio)}
+                        </span>
+                      </div>
+                    )}
+                    <span className="card-cover-pill">
                       {formatTipoAtendimento(emp.tipoAtendimento)}
                     </span>
                   </div>
-                  <h2 className="card-title">{emp.nomeNegocio}</h2>
-                  <p className="card-subtitle">Por {emp.nome}</p>
 
-                  <dl className="meta-list">
-                    <div>
-                      <dt>Localização</dt>
-                      <dd>{emp.localizacao}</dd>
+                  <div className="card-body-padded">
+                    <div className="card-top">
+                      <span className="badge badge-ramo">{emp.ramoAtuacao}</span>
                     </div>
-                    <div>
-                      <dt>Telefone</dt>
-                      <dd>{emp.telefone}</dd>
-                    </div>
-                    <div>
-                      <dt>E-mail</dt>
-                      <dd>
-                        <a href={`mailto:${emp.email}`} className="inline-link">
-                          {emp.email}
-                        </a>
-                      </dd>
-                    </div>
-                  </dl>
+                    <h2 className="card-title">{emp.nomeNegocio}</h2>
+                    <p className="card-subtitle">Por {emp.nome}</p>
 
-                  {(insta || siteUrl) && (
-                    <div className="social-links">
-                      {insta && (
-                        <a
-                          href={insta.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="link-pill"
-                        >
-                          Instagram {insta.handle}
-                        </a>
-                      )}
-                      {siteUrl && (
-                        <a
-                          href={siteUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="link-pill"
-                        >
-                          Portfólio / Site ↗
-                        </a>
-                      )}
-                    </div>
-                  )}
+                    <dl className="meta-list">
+                      <div>
+                        <dt>Localização</dt>
+                        <dd>{emp.localizacao}</dd>
+                      </div>
+                      <div>
+                        <dt>Telefone</dt>
+                        <dd>{emp.telefone}</dd>
+                      </div>
+                      <div>
+                        <dt>E-mail</dt>
+                        <dd>
+                          <a href={`mailto:${emp.email}`} className="inline-link">
+                            {emp.email}
+                          </a>
+                        </dd>
+                      </div>
+                    </dl>
 
-                  <div className="card-footer card-actions-row">
-                    {whatsUrl && (
-                      <a
-                        href={whatsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn btn-whatsapp"
-                      >
-                        WhatsApp
-                      </a>
+                    {(insta || siteUrl) && (
+                      <div className="social-links">
+                        {insta && (
+                          <a
+                            href={insta.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="link-pill"
+                          >
+                            Instagram {insta.handle}
+                          </a>
+                        )}
+                        {siteUrl && (
+                          <a
+                            href={siteUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="link-pill"
+                          >
+                            Portfólio / Site ↗
+                          </a>
+                        )}
+                      </div>
                     )}
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => onVerServicos(emp)}
-                    >
-                      Ver serviços
-                    </button>
+
+                    <div className="card-footer card-footer-compact">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-card-action"
+                        onClick={() => onVerServicos(emp)}
+                      >
+                        Ver serviços
+                      </button>
+                      {whatsUrl && (
+                        <WhatsAppButton href={whatsUrl} nomeNegocio={emp.nomeNegocio} />
+                      )}
+                    </div>
                   </div>
                 </article>
               );

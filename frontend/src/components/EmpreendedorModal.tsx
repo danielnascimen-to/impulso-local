@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api';
 import type { Empreendedor, EmpreendedorFiltro, Servico } from '../types/api';
+import { sanitizeImageUrl } from '../utils/imageHelpers';
+import { WhatsAppButton } from './WhatsAppButton';
 import {
   buildInstagramLink,
   buildWhatsAppUrl,
@@ -83,10 +85,16 @@ export function EmpreendedorModal({
   const whatsUrl = buildWhatsAppUrl(telefone, nomeNegocio);
   const insta = buildInstagramLink(instagram);
   const siteUrl = sanitizeExternalUrl(sitePortfolio);
+  const imagemUrl = sanitizeImageUrl(detalhes?.imagemUrl ?? ('empreendedorId' in empreendedor ? empreendedor.imagemEmpreendedor : empreendedor.imagemUrl));
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card modal-card-wide" onClick={(e) => e.stopPropagation()}>
+        {imagemUrl && (
+          <div className="modal-cover-wrap">
+            <img src={imagemUrl} alt={`Foto de ${nomeNegocio}`} className="modal-cover-img" />
+          </div>
+        )}
         <div className="modal-header">
           <div>
             <div className="modal-badges">
@@ -181,21 +189,11 @@ export function EmpreendedorModal({
           </div>
         </dl>
 
-        <div className="card-actions-row">
-          {whatsUrl && (
-            <a
-              href={whatsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-whatsapp"
-            >
-              Chamar no WhatsApp
-            </a>
-          )}
+        <div className="card-footer-compact modal-actions-compact">
           {onFiltrarServicos && empId && (
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn btn-secondary btn-card-action"
               onClick={() => {
                 onFiltrarServicos({
                   id: empId,
@@ -204,8 +202,11 @@ export function EmpreendedorModal({
                 onClose();
               }}
             >
-              Ver todos os serviços deste negócio
+              Ver serviços deste negócio
             </button>
+          )}
+          {whatsUrl && (
+            <WhatsAppButton href={whatsUrl} nomeNegocio={nomeNegocio} />
           )}
         </div>
       </div>

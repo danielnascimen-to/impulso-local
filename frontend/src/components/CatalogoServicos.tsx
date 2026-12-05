@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '../context/useAuth';
 import { api, getErrorMessage } from '../services/api';
 import type { EmpreendedorFiltro, PaginaResponse, Servico } from '../types/api';
 import { buildWhatsAppUrl, formatTipoAtendimento } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
+import { getInitials, getPlaceholderGradient, sanitizeImageUrl } from '../utils/imageHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
+import { DenunciaServicoModal } from './DenunciaServicoModal';
 import { EmpreendedorModal } from './EmpreendedorModal';
 import { Pagination } from './Pagination';
+import { WhatsAppButton } from './WhatsAppButton';
 
 const CATEGORIAS_SERVICO_SUGERIDAS = [
   'Alimentação',
@@ -55,7 +59,10 @@ export function CatalogoServicos({
     busca: CATEGORIAS_SERVICO_SUGERIDAS,
     categoria: CATEGORIAS_SERVICO_SUGERIDAS
   });
+  const { isAuthenticated } = useAuth();
   const [empreendedorModal, setEmpreendedorModal] = useState<Servico | null>(null);
+  const [denunciaAlvo, setDenunciaAlvo] = useState<Servico | null>(null);
+  const [avisoDenuncia, setAvisoDenuncia] = useState('');
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
 
@@ -149,7 +156,7 @@ export function CatalogoServicos({
         <div>
           <h1>Catálogo de Serviços</h1>
           <p>
-            Encontre serviços e acesse os contatos do empreendedor diretamente, sem sair desta aba.
+            Encontre produtos e serviços do seu bairro e fale direto com o empreendedor.
           </p>
         </div>
         {empreendedorFiltro && (
@@ -200,6 +207,7 @@ export function CatalogoServicos({
         </div>
       </form>
 
+      {avisoDenuncia && <div className="alert alert-success">{avisoDenuncia}</div>}
       {erro && <div className="alert alert-error">{erro}</div>}
 
       {loading ? (
@@ -211,49 +219,90 @@ export function CatalogoServicos({
           <div className="card-grid">
             {dados.content.map((srv) => {
               const whatsUrl = buildWhatsAppUrl(srv.telefone, srv.nomeNegocio);
+              const imgUrl =
+                sanitizeImageUrl(srv.imagemUrl) || sanitizeImageUrl(srv.imagemEmpreendedor);
 
               return (
-                <article key={srv.id} className="card">
-                  <div className="card-top">
-                    <span className="badge badge-ramo">{srv.categoria}</span>
-                    <span className="price-tag">{formatarPreco(srv.preco)}</span>
-                  </div>
-                  <h2 className="card-title">{srv.titulo}</h2>
-                  <p className="card-desc">{srv.descricao}</p>
-
-                  <dl className="meta-list">
-                    <div>
-                      <dt>Negócio</dt>
-                      <dd>{srv.nomeNegocio}</dd>
-                    </div>
-                    <div>
-                      <dt>Atendimento</dt>
-                      <dd>{formatTipoAtendimento(srv.tipoAtendimento)}</dd>
-                    </div>
-                    <div>
-                      <dt>Localização</dt>
-                      <dd>{srv.localizacao}</dd>
-                    </div>
-                  </dl>
-
-                  <div className="card-footer card-actions-row">
-                    {whatsUrl && (
-                      <a
-                        href={whatsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn btn-whatsapp"
+                <article key={srv.id} className="card card-with-cover">
+                  <div className="card-cover">
+                    {imgUrl ? (
+                      <img
+                        src={imgUrl}
+                        alt={`Foto de ${srv.titulo}`}
+                        className="card-cover-img"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div
+                        className="card-cover-placeholder"
+                        style={{ background: getPlaceholderGradient(srv.titulo) }}
                       >
-                        WhatsApp
-                      </a>
+                        <span className="card-cover-initials">
+                          {getInitials(srv.titulo)}
+                        </span>
+                      </div>
                     )}
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => setEmpreendedorModal(srv)}
-                    >
-                      Ver empreendedor
-                    </button>
+                    <span className="card-cover-pill">
+                      {formatTipoAtendimento(srv.tipoAtendimento)}
+                    </span>
+                  </div>
+
+                  <div className="card-body-padded">
+                    <div className="card-top">
+                      <span className="badge badge-ramo">{srv.categoria}</span>
+                      <span className="price-tag">{formatarPreco(srv.preco)}</span>
+                    </div>
+                    <h2 className="card-title">{srv.titulo}</h2>
+                    <p className="card-desc">{srv.descricao}</p>
+
+                    <dl className="meta-list">
+                      <div>
+                        <dt>Negócio</dt>
+                        <dd>{srv.nomeNegocio}</dd>
+                      </div>
+                      <div>
+                        <dt>Localização</dt>
+                        <dd>{srv.localizacao}</dd>
+                      </div>
+                    </dl>
+
+                    <div className="card-footer card-footer-compact">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-card-action"
+                        onClick={() => setEmpreendedorModal(srv)}
+                      >
+                        Ver empreendedor
+                      </button>
+                      <div className="card-footer-icons">
+                        <button
+                          type="button"
+                          className="btn-report-icon"
+                          title={
+                            isAuthenticated
+                              ? 'Denunciar postagem irregular'
+                              : 'Faça login para denunciar'
+                          }
+                          aria-label={`Denunciar ${srv.titulo}`}
+                          onClick={() => {
+                            if (!isAuthenticated) {
+                              setErro('Faça login para denunciar uma postagem irregular.');
+                              return;
+                            }
+                            setErro('');
+                            setDenunciaAlvo(srv);
+                          }}
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                            <line x1="4" y1="22" x2="4" y2="15" />
+                          </svg>
+                        </button>
+                        {whatsUrl && (
+                          <WhatsAppButton href={whatsUrl} nomeNegocio={srv.nomeNegocio} />
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </article>
               );
@@ -268,6 +317,12 @@ export function CatalogoServicos({
           />
         </>
       )}
+
+      <DenunciaServicoModal
+        servico={denunciaAlvo}
+        onClose={() => setDenunciaAlvo(null)}
+        onSuccess={(msg) => setAvisoDenuncia(msg)}
+      />
 
       <EmpreendedorModal
         empreendedor={empreendedorModal}

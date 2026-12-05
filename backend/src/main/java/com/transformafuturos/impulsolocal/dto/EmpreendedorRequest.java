@@ -42,6 +42,9 @@ public record EmpreendedorRequest(
                 regexp = "^\\s*$|^https?://\\S+.*$",
                 message = "O site/portfólio deve começar com http:// ou https://"
         )
-        String sitePortfolio
+        String sitePortfolio,
+
+        @Size(max = 600000, message = "A imagem excede o tamanho máximo permitido.")
+        String imagemUrl
 ) {
 }

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
 import { useNotifications } from './hooks/useNotifications';
+import { useTheme } from './hooks/useTheme';
+import { BrandLogo } from './components/BrandLogo';
 import { Navbar } from './components/Navbar';
 import { MuralEmpreendedores } from './components/MuralEmpreendedores';
 import { CatalogoServicos } from './components/CatalogoServicos';
@@ -35,6 +37,7 @@ function loadInitialMuralState(): MuralState {
 
 function AppContent() {
   const { user, isAuthenticated, isAdmin, loading } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<AppTab>(() => pathToTab(window.location.pathname));
   const [authOpen, setAuthOpen] = useState(false);
   const [empreendedorServicos, setEmpreendedorServicos] = useState<EmpreendedorFiltro | null>(
@@ -129,6 +132,8 @@ function AppContent() {
     <div className="app-shell">
       <Navbar
         activeTab={activeTab}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         notifications={notifications}
         unreadCount={unreadCount}
         onSelectNotification={handleAbrirNotificacao}
@@ -214,7 +219,10 @@ function AppContent() {
 
       <footer className="footer">
         <div className="container footer-inner">
-          <span>Impulso Local — Economia Local, Serviços e Capacitação</span>
+          <div className="footer-brand">
+            <BrandLogo size={24} />
+            <span className="footer-tagline">O melhor do seu bairro, a um toque.</span>
+          </div>
           <span className="api-hint">API: {api.baseUrl}</span>
         </div>
       </footer>

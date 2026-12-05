@@ -32,7 +32,7 @@ export function buildWhatsAppUrl(
   const numeroComDdi =
     digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
 
-  const mensagem = `Olá! Vi o negócio ${nomeNegocio || ''} no Impulso Local e gostaria de mais informações.`;
+  const mensagem = `Olá! Vi o negócio ${nomeNegocio || ''} na Vizin e gostaria de mais informações.`;
   return `https://wa.me/${numeroComDdi}?text=${encodeURIComponent(mensagem)}`;
 }
 

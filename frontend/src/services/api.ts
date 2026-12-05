@@ -1,6 +1,7 @@
 import type {
   AuthResponse,
   Curso,
+  DenunciaServico,
   Empreendedor,
   EmpreendedorPayload,
   MensagemModeracao,
@@ -8,6 +9,7 @@ import type {
   PaginaResponse,
   Role,
   Servico,
+  ServicoPayload,
   StatusModeracao,
   UsuarioAdmin,
   UsuarioMe
@@ -168,6 +170,28 @@ export const api = {
   // Serviços e Cursos
   listarServicos: (params?: QueryParams) =>
     request<PaginaResponse<Servico>>(`/api/servicos${buildQuery(params)}`),
+  criarServico: (payload: ServicoPayload) =>
+    request<Servico>('/api/servicos', { method: 'POST', body: payload, auth: true }),
+  atualizarServico: (id: number, payload: ServicoPayload) =>
+    request<Servico>(`/api/servicos/${id}`, { method: 'PUT', body: payload, auth: true }),
+  deletarServico: (id: number) =>
+    request<void>(`/api/servicos/${id}`, { method: 'DELETE', auth: true }),
+  denunciarServico: (servicoId: number, payload: { motivo: string; detalhes?: string | null }) =>
+    request<DenunciaServico>(`/api/servicos/${servicoId}/denuncias`, {
+      method: 'POST',
+      body: payload,
+      auth: true
+    }),
+  listarDenunciasAdmin: (status?: string) =>
+    request<DenunciaServico[]>(`/api/admin/denuncias-servicos${buildQuery({ status })}`, {
+      auth: true
+    }),
+  atualizarStatusDenunciaAdmin: (id: number, status: string) =>
+    request<DenunciaServico>(`/api/admin/denuncias-servicos/${id}/status`, {
+      method: 'PATCH',
+      body: { status },
+      auth: true
+    }),
   listarCursos: (params?: QueryParams) =>
     request<PaginaResponse<Curso>>(`/api/cursos${buildQuery(params)}`),
 

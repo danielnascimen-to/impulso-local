@@ -38,6 +38,7 @@ export interface Empreendedor {
   tipoAtendimento: TipoAtendimento;
   instagram: string | null;
   sitePortfolio: string | null;
+  imagemUrl: string | null;
   status: StatusModeracao;
   motivoRejeicao: string | null;
   usuarioId: number | null;
@@ -54,6 +55,7 @@ export interface EmpreendedorPayload {
   tipoAtendimento: TipoAtendimento;
   instagram: string | null;
   sitePortfolio: string | null;
+  imagemUrl: string | null;
 }
 
 export interface Servico {
@@ -62,6 +64,7 @@ export interface Servico {
   descricao: string;
   categoria: string;
   preco: number;
+  imagemUrl?: string | null;
   empreendedorId: number;
   nomeNegocio: string;
   nomeEmpreendedor?: string;
@@ -72,6 +75,16 @@ export interface Servico {
   tipoAtendimento?: TipoAtendimento;
   instagram?: string | null;
   sitePortfolio?: string | null;
+  imagemEmpreendedor?: string | null;
+}
+
+export interface ServicoPayload {
+  titulo: string;
+  descricao: string;
+  preco: number;
+  categoria: string;
+  empreendedorId: number;
+  imagemUrl: string | null;
 }
 
 export interface Curso {
@@ -134,4 +147,18 @@ export interface MuralState {
 export interface EmpreendedorFiltro {
   id: number;
   nomeNegocio: string;
+}
+
+export interface DenunciaServico {
+  id: number;
+  servicoId: number;
+  servicoTitulo: string;
+  servicoCategoria: string;
+  empreendedorId: number;
+  nomeNegocio: string;
+  denuncianteNome: string;
+  motivo: string;
+  detalhes: string | null;
+  status: string;
+  criadoEm: string;
 }

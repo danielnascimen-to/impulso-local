@@ -53,6 +53,9 @@ public class Empreendedor {
     @Column(name = "site_portfolio", length = 255)
     private String sitePortfolio;
 
+    @Column(name = "imagem_url", columnDefinition = "MEDIUMTEXT")
+    private String imagemUrl;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private StatusModeracao status = StatusModeracao.PENDENTE;
@@ -161,6 +164,14 @@ public class Empreendedor {
 
     public void setSitePortfolio(String sitePortfolio) {
         this.sitePortfolio = sitePortfolio;
+    }
+
+    public String getImagemUrl() {
+        return imagemUrl;
+    }
+
+    public void setImagemUrl(String imagemUrl) {
+        this.imagemUrl = imagemUrl;
     }
 
     public StatusModeracao getStatus() {
