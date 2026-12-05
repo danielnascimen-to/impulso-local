@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../services/api';
 
 function formatarDataHora(iso) {
@@ -15,29 +15,72 @@ function formatarDataHora(iso) {
   }
 }
 
-export function ChatModeracao({ empreendedorId, placeholder }) {
+export function ChatModeracao({ empreendedorId, placeholder, onMensagensLidas }) {
   const [mensagens, setMensagens] = useState([]);
   const [texto, setTexto] = useState('');
   const [loading, setLoading] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
+  const listRef = useRef(null);
+  const lastCountRef = useRef(0);
 
-  const carregar = useCallback(async () => {
-    setLoading(true);
-    setErro('');
-    try {
-      const lista = await api.listarMensagensModeracao(empreendedorId);
-      setMensagens(Array.isArray(lista) ? lista : []);
-    } catch (err) {
-      setErro(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [empreendedorId]);
+  const carregar = useCallback(
+    async ({ silencioso = false } = {}) => {
+      if (!silencioso) {
+        setLoading(true);
+      }
+      setErro('');
+      try {
+        const lista = await api.listarMensagensModeracao(empreendedorId);
+        const normalizada = Array.isArray(lista) ? lista : [];
+        setMensagens(normalizada);
+
+        if (normalizada.length > 0 && onMensagensLidas) {
+          const ultima = normalizada[normalizada.length - 1];
+          onMensagensLidas(empreendedorId, ultima.id);
+        }
+      } catch (err) {
+        if (!silencioso) {
+          setErro(err.message);
+        }
+      } finally {
+        if (!silencioso) {
+          setLoading(false);
+        }
+      }
+    },
+    [empreendedorId, onMensagensLidas]
+  );
 
   useEffect(() => {
-    carregar();
+    lastCountRef.current = 0;
+    carregar({ silencioso: false });
+
+    const interval = setInterval(() => {
+      if (!document.hidden) {
+        carregar({ silencioso: true });
+      }
+    }, 5000);
+
+    function handleVisibility() {
+      if (!document.hidden) {
+        carregar({ silencioso: true });
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [carregar]);
+
+  useEffect(() => {
+    if (mensagens.length > lastCountRef.current && listRef.current) {
+      listRef.current.scrollTop = listRef.current.scrollHeight;
+    }
+    lastCountRef.current = mensagens.length;
+  }, [mensagens]);
 
   async function handleEnviar(e) {
     e.preventDefault();
@@ -50,6 +93,9 @@ export function ChatModeracao({ empreendedorId, placeholder }) {
       const nova = await api.enviarMensagemModeracao(empreendedorId, limpo);
       setMensagens((prev) => [...prev, nova]);
       setTexto('');
+      if (onMensagensLidas && nova?.id) {
+        onMensagensLidas(empreendedorId, nova.id);
+      }
     } catch (err) {
       setErro(err.message);
     } finally {
@@ -61,19 +107,15 @@ export function ChatModeracao({ empreendedorId, placeholder }) {
     <div className="chat-box">
       <div className="chat-header">
         <strong>Mensagens da solicitação</strong>
-        <button
-          type="button"
-          className="btn-link-refresh"
-          onClick={carregar}
-          disabled={loading}
-        >
-          Atualizar
-        </button>
+        <span className="chat-live-pill">
+          <span className="live-dot" />
+          Atualização automática
+        </span>
       </div>
 
       {erro && <div className="alert alert-error chat-alert">{erro}</div>}
 
-      <div className="chat-messages">
+      <div className="chat-messages" ref={listRef}>
         {loading ? (
           <div className="chat-empty">Carregando histórico...</div>
         ) : mensagens.length === 0 ? (
@@ -84,7 +126,9 @@ export function ChatModeracao({ empreendedorId, placeholder }) {
           mensagens.map((m) => (
             <div
               key={m.id}
-              className={m.autorAdmin ? 'chat-bubble chat-bubble-admin' : 'chat-bubble chat-bubble-user'}
+              className={
+                m.autorAdmin ? 'chat-bubble chat-bubble-admin' : 'chat-bubble chat-bubble-user'
+              }
             >
               <div className="chat-meta">
                 <span>

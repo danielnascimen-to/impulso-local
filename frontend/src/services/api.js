@@ -92,6 +92,8 @@ export const api = {
     request(`/api/empreendedores/${id}`, { method: 'PUT', body: payload, auth: true }),
   listarMensagensModeracao: (empreendedorId) =>
     request(`/api/empreendedores/${empreendedorId}/mensagens`, { auth: true }),
+  listarResumoMensagens: () =>
+    request('/api/mensagens-moderacao/resumo', { auth: true }),
   enviarMensagemModeracao: (empreendedorId, conteudo) =>
     request(`/api/empreendedores/${empreendedorId}/mensagens`, {
       method: 'POST',

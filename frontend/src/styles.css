@@ -1028,3 +1028,98 @@ select:focus {
 .moderation-chat-slot {
   grid-column: 1 / -1;
 }
+
+/* Notificacoes do chat, indicador ao vivo e rotas restritas */
+.notif-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.45rem;
+  min-width: 20px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.btn-notif {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fca5a5;
+}
+
+.btn-notif:hover:not(:disabled) {
+  background: #fee2e2;
+}
+
+.chat-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--primary-hover);
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #16a34a;
+}
+
+.toast-alert {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  width: min(350px, calc(100vw - 2rem));
+  background: var(--surface);
+  border: 1px solid #99f6e4;
+  border-left: 4px solid var(--primary);
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.2);
+  z-index: 60;
+}
+
+.toast-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  margin-bottom: 0.35rem;
+}
+
+.toast-close {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.toast-body {
+  margin: 0 0 0.7rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.toast-body span {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.restricted-box {
+  display: grid;
+  gap: 0.9rem;
+  justify-items: center;
+}
+
+.restricted-actions {
+  display: flex;
+  gap: 0.6rem;
+}

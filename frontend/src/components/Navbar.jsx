@@ -1,6 +1,6 @@
 import { useAuth } from '../context/useAuth';
 
-export function Navbar({ activeTab, onChangeTab, onOpenAuth }) {
+export function Navbar({ activeTab, onChangeTab, onOpenAuth, unreadCount = 0 }) {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
 
   return (
@@ -36,6 +36,11 @@ export function Navbar({ activeTab, onChangeTab, onOpenAuth }) {
               onClick={() => onChangeTab('meus')}
             >
               Meus Negócios
+              {!isAdmin && unreadCount > 0 && (
+                <span className="notif-badge" title="Novas mensagens da moderação">
+                  {unreadCount}
+                </span>
+              )}
             </button>
           )}
           {isAdmin && (
@@ -47,6 +52,11 @@ export function Navbar({ activeTab, onChangeTab, onOpenAuth }) {
                 onClick={() => onChangeTab('moderacao')}
               >
                 Moderação
+                {unreadCount > 0 && (
+                  <span className="notif-badge" title="Novas mensagens de empreendedores">
+                    {unreadCount}
+                  </span>
+                )}
               </button>
               <button
                 className={

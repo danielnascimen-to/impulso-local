@@ -2,6 +2,7 @@ package com.transformafuturos.impulsolocal.service;
 
 import com.transformafuturos.impulsolocal.dto.MensagemModeracaoRequest;
 import com.transformafuturos.impulsolocal.dto.MensagemModeracaoResponse;
+import com.transformafuturos.impulsolocal.dto.MensagemResumoResponse;
 import com.transformafuturos.impulsolocal.exception.AcessoNegadoException;
 import com.transformafuturos.impulsolocal.exception.CredenciaisInvalidasException;
 import com.transformafuturos.impulsolocal.exception.RecursoNaoEncontradoException;
@@ -48,6 +49,20 @@ public class MensagemModeracaoService {
         return mensagemRepository.findByEmpreendedorIdOrderByCriadoEmAscIdAsc(empreendedorId)
                 .stream()
                 .map(MensagemModeracaoResponse::fromEntity)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<MensagemResumoResponse> listarResumo() {
+        UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
+                .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
+
+        List<MensagemModeracao> ultimas = principal.isAdmin()
+                ? mensagemRepository.findUltimasMensagensAdmin()
+                : mensagemRepository.findUltimasMensagensDoUsuario(principal.getId());
+
+        return ultimas.stream()
+                .map(MensagemResumoResponse::fromEntity)
                 .toList();
     }
 

@@ -15,7 +15,7 @@ const STATUS_TABS = [
   { value: '', label: 'Todos' }
 ];
 
-export function PainelModeracao() {
+export function PainelModeracao({ unreadMap = {}, onMarcarLida, chatInicialId, onConsumeChatInicial }) {
   const [statusFiltro, setStatusFiltro] = useState('PENDENTE');
   const [busca, setBusca] = useState('');
   const [buscaAplicada, setBuscaAplicada] = useState('');
@@ -50,6 +50,14 @@ export function PainelModeracao() {
   useEffect(() => {
     carregar();
   }, [carregar]);
+
+  useEffect(() => {
+    if (chatInicialId) {
+      setStatusFiltro('');
+      setChatAbertoId(chatInicialId);
+      onConsumeChatInicial?.();
+    }
+  }, [chatInicialId, onConsumeChatInicial]);
 
   async function aprovar(emp) {
     setProcessandoId(emp.id);
@@ -212,12 +220,13 @@ export function PainelModeracao() {
                   <div className="moderation-actions">
                     <button
                       type="button"
-                      className="btn btn-ghost"
+                      className={unreadMap[emp.id] ? 'btn btn-notif' : 'btn btn-ghost'}
                       onClick={() =>
                         setChatAbertoId(chatAbertoId === emp.id ? null : emp.id)
                       }
                     >
                       {chatAbertoId === emp.id ? 'Fechar chat' : 'Mensagens'}
+                      {unreadMap[emp.id] && <span className="notif-badge">Nova</span>}
                     </button>
                     {emp.status !== 'APROVADO' && (
                       <button
@@ -267,6 +276,7 @@ export function PainelModeracao() {
                     <div className="moderation-chat-slot">
                       <ChatModeracao
                         empreendedorId={emp.id}
+                        onMensagensLidas={onMarcarLida}
                         placeholder="Solicite ajustes ou responda ao empreendedor..."
                       />
                     </div>

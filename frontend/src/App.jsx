@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
+import { useChatAlerts } from './hooks/useChatAlerts';
 import { Navbar } from './components/Navbar';
 import { MuralEmpreendedores } from './components/MuralEmpreendedores';
 import { CatalogoServicos } from './components/CatalogoServicos';
@@ -10,7 +11,9 @@ import { PainelModeracao } from './components/PainelModeracao';
 import { PainelUsuariosAdmin } from './components/PainelUsuariosAdmin';
 import { AuthModal } from './components/AuthModal';
 import { api } from './services/api';
+import { pathToTab, TAB_TO_PATH } from './utils/routeHelpers';
 
+const MURAL_STORAGE_KEY = 'impulso_local_mural_state';
 const INITIAL_MURAL_STATE = {
   busca: '',
   ramo: '',
@@ -19,13 +22,58 @@ const INITIAL_MURAL_STATE = {
   page: 0
 };
 
+function loadInitialMuralState() {
+  try {
+    const raw = sessionStorage.getItem(MURAL_STORAGE_KEY);
+    if (!raw) return INITIAL_MURAL_STATE;
+    return { ...INITIAL_MURAL_STATE, ...JSON.parse(raw) };
+  } catch {
+    return INITIAL_MURAL_STATE;
+  }
+}
+
 function AppContent() {
-  const { isAuthenticated, isAdmin, loading } = useAuth();
-  const [activeTab, setActiveTab] = useState('mural');
+  const { user, isAuthenticated, isAdmin, loading } = useAuth();
+  const [activeTab, setActiveTab] = useState(() => pathToTab(window.location.pathname));
   const [authOpen, setAuthOpen] = useState(false);
   const [empreendedorServicos, setEmpreendedorServicos] = useState(null);
-  const [muralState, setMuralState] = useState(INITIAL_MURAL_STATE);
+  const [muralState, setMuralState] = useState(loadInitialMuralState);
   const [origemMural, setOrigemMural] = useState(false);
+  const [chatAbrirId, setChatAbrirId] = useState(null);
+
+  const { unreadMap, unreadCount, toast, dismissToast, marcarComoLida } = useChatAlerts({
+    isAuthenticated,
+    isAdmin,
+    user
+  });
+
+  const navigate = useCallback((tab, { replace = false } = {}) => {
+    const nextPath = TAB_TO_PATH[tab] || '/mural';
+    if (window.location.pathname !== nextPath) {
+      if (replace) {
+        window.history.replaceState({}, '', nextPath);
+      } else {
+        window.history.pushState({}, '', nextPath);
+      }
+    }
+    setActiveTab(tab);
+  }, []);
+
+  useEffect(() => {
+    function handlePopState() {
+      setActiveTab(pathToTab(window.location.pathname));
+    }
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(MURAL_STORAGE_KEY, JSON.stringify(muralState));
+    } catch {
+      // Ignora indisponibilidade de sessionStorage
+    }
+  }, [muralState]);
 
   const muralTemFiltro = Boolean(
     muralState.busca ||
@@ -37,24 +85,39 @@ function AppContent() {
   function handleVerServicos(emp) {
     setEmpreendedorServicos(emp);
     setOrigemMural(true);
-    setActiveTab('servicos');
+    navigate('servicos');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function handleVoltarAoMural() {
     setOrigemMural(false);
-    setActiveTab('mural');
+    navigate('mural');
   }
+
+  function handleAbrirConversaDoToast(item) {
+    setChatAbrirId(item.empreendedorId);
+    dismissToast();
+    navigate(isAdmin ? 'moderacao' : 'meus');
+  }
+
+  const consumeChatInicial = useCallback(() => {
+    setChatAbrirId(null);
+  }, []);
+
+  const precisaLogin =
+    (activeTab === 'meus' && !isAuthenticated) ||
+    ((activeTab === 'moderacao' || activeTab === 'usuarios') && !isAdmin);
 
   return (
     <div className="app-shell">
       <Navbar
         activeTab={activeTab}
+        unreadCount={unreadCount}
         onChangeTab={(tab) => {
           if (tab !== 'servicos') {
             setOrigemMural(false);
           }
-          setActiveTab(tab);
+          navigate(tab);
         }}
         onOpenAuth={() => setAuthOpen(true)}
       />
@@ -62,6 +125,32 @@ function AppContent() {
       <main className="container main-content">
         {loading ? (
           <div className="state-box">Verificando sessão...</div>
+        ) : precisaLogin ? (
+          <div className="state-box restricted-box">
+            <p>
+              {isAuthenticated
+                ? 'Esta área é restrita a administradores.'
+                : 'Faça login para acessar esta página.'}
+            </p>
+            <div className="restricted-actions">
+              {!isAuthenticated && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setAuthOpen(true)}
+                >
+                  Entrar
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => navigate('mural', { replace: true })}
+              >
+                Ir para o Mural
+              </button>
+            </div>
+          </div>
         ) : (
           <>
             {activeTab === 'mural' && (
@@ -82,8 +171,22 @@ function AppContent() {
               />
             )}
             {activeTab === 'cursos' && <CatalogoCursos />}
-            {activeTab === 'meus' && isAuthenticated && <MeusNegocios />}
-            {activeTab === 'moderacao' && isAdmin && <PainelModeracao />}
+            {activeTab === 'meus' && isAuthenticated && (
+              <MeusNegocios
+                unreadMap={unreadMap}
+                onMarcarLida={marcarComoLida}
+                chatInicialId={chatAbrirId}
+                onConsumeChatInicial={consumeChatInicial}
+              />
+            )}
+            {activeTab === 'moderacao' && isAdmin && (
+              <PainelModeracao
+                unreadMap={unreadMap}
+                onMarcarLida={marcarComoLida}
+                chatInicialId={chatAbrirId}
+                onConsumeChatInicial={consumeChatInicial}
+              />
+            )}
             {activeTab === 'usuarios' && isAdmin && <PainelUsuariosAdmin />}
           </>
         )}
@@ -95,6 +198,32 @@ function AppContent() {
           <span className="api-hint">API: {api.baseUrl}</span>
         </div>
       </footer>
+
+      {toast && (
+        <div className="toast-alert" role="status" aria-live="polite">
+          <div className="toast-header">
+            <strong>Nova mensagem • {toast.nomeNegocio}</strong>
+            <button
+              type="button"
+              className="toast-close"
+              onClick={dismissToast}
+              aria-label="Fechar aviso"
+            >
+              ✕
+            </button>
+          </div>
+          <p className="toast-body">
+            <span>{toast.ultimoAutorNome}:</span> {toast.previaConteudo}
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => handleAbrirConversaDoToast(toast)}
+          >
+            Abrir conversa
+          </button>
+        </div>
+      )}
 
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
     </div>

@@ -27,7 +27,7 @@ function statusBadgeClass(status) {
   return 'badge badge-pending';
 }
 
-export function MeusNegocios() {
+export function MeusNegocios({ unreadMap = {}, onMarcarLida, chatInicialId, onConsumeChatInicial }) {
   const [form, setForm] = useState(INITIAL_FORM);
   const [editando, setEditando] = useState(null);
   const [chatAbertoId, setChatAbertoId] = useState(null);
@@ -56,6 +56,13 @@ export function MeusNegocios() {
   useEffect(() => {
     carregar(page);
   }, [carregar, page]);
+
+  useEffect(() => {
+    if (chatInicialId) {
+      setChatAbertoId(chatInicialId);
+      onConsumeChatInicial?.();
+    }
+  }, [chatInicialId, onConsumeChatInicial]);
 
   function iniciarEdicao(emp) {
     setErro('');
@@ -382,17 +389,23 @@ export function MeusNegocios() {
                         </button>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
+                          className={
+                            unreadMap[emp.id]
+                              ? 'btn btn-notif btn-sm'
+                              : 'btn btn-ghost btn-sm'
+                          }
                           onClick={() =>
                             setChatAbertoId(chatAbertoId === emp.id ? null : emp.id)
                           }
                         >
                           {chatAbertoId === emp.id ? 'Fechar mensagens' : 'Mensagens com admin'}
+                          {unreadMap[emp.id] && <span className="notif-badge">Nova</span>}
                         </button>
                       </div>
                       {chatAbertoId === emp.id && (
                         <ChatModeracao
                           empreendedorId={emp.id}
+                          onMensagensLidas={onMarcarLida}
                           placeholder="Tire dúvidas ou envie esclarecimentos para a moderação..."
                         />
                       )}
