@@ -1,6 +1,15 @@
 import { useAuth } from '../context/useAuth';
+import { NotificationBell } from './NotificationBell';
 
-export function Navbar({ activeTab, onChangeTab, onOpenAuth, unreadCount = 0 }) {
+export function Navbar({
+  activeTab,
+  onChangeTab,
+  onOpenAuth,
+  notifications = [],
+  unreadCount = 0,
+  onSelectNotification,
+  onMarkAllRead
+}) {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
 
   return (
@@ -73,6 +82,12 @@ export function Navbar({ activeTab, onChangeTab, onOpenAuth, unreadCount = 0 }) 
         <div className="nav-auth">
           {isAuthenticated ? (
             <>
+              <NotificationBell
+                notifications={notifications}
+                unreadCount={unreadCount}
+                onSelectNotification={onSelectNotification}
+                onMarkAllRead={onMarkAllRead}
+              />
               <div className="user-pill">
                 <span className="user-name">{user.nome}</span>
                 {isAdmin && <span className="badge badge-admin">ADMIN</span>}

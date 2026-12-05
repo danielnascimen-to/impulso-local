@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
-import { useChatAlerts } from './hooks/useChatAlerts';
+import { useNotifications } from './hooks/useNotifications';
 import { Navbar } from './components/Navbar';
 import { MuralEmpreendedores } from './components/MuralEmpreendedores';
 import { CatalogoServicos } from './components/CatalogoServicos';
@@ -41,7 +41,16 @@ function AppContent() {
   const [origemMural, setOrigemMural] = useState(false);
   const [chatAbrirId, setChatAbrirId] = useState(null);
 
-  const { unreadMap, unreadCount, toast, dismissToast, marcarComoLida } = useChatAlerts({
+  const {
+    notifications,
+    unreadMap,
+    unreadCount,
+    toast,
+    dismissToast,
+    marcarChatComoLido,
+    marcarNotificacaoComoLida,
+    marcarTodasComoLidas
+  } = useNotifications({
     isAuthenticated,
     isAdmin,
     user
@@ -94,10 +103,15 @@ function AppContent() {
     navigate('mural');
   }
 
-  function handleAbrirConversaDoToast(item) {
-    setChatAbrirId(item.empreendedorId);
+  function handleAbrirNotificacao(notif) {
+    marcarNotificacaoComoLida(notif);
     dismissToast();
-    navigate(isAdmin ? 'moderacao' : 'meus');
+    if (notif?.acao?.empreendedorId) {
+      setChatAbrirId(notif.acao.empreendedorId);
+    }
+    if (notif?.acao?.tab) {
+      navigate(notif.acao.tab);
+    }
   }
 
   const consumeChatInicial = useCallback(() => {
@@ -112,7 +126,10 @@ function AppContent() {
     <div className="app-shell">
       <Navbar
         activeTab={activeTab}
+        notifications={notifications}
         unreadCount={unreadCount}
+        onSelectNotification={handleAbrirNotificacao}
+        onMarkAllRead={marcarTodasComoLidas}
         onChangeTab={(tab) => {
           if (tab !== 'servicos') {
             setOrigemMural(false);
@@ -174,7 +191,7 @@ function AppContent() {
             {activeTab === 'meus' && isAuthenticated && (
               <MeusNegocios
                 unreadMap={unreadMap}
-                onMarcarLida={marcarComoLida}
+                onMarcarLida={marcarChatComoLido}
                 chatInicialId={chatAbrirId}
                 onConsumeChatInicial={consumeChatInicial}
               />
@@ -182,7 +199,7 @@ function AppContent() {
             {activeTab === 'moderacao' && isAdmin && (
               <PainelModeracao
                 unreadMap={unreadMap}
-                onMarcarLida={marcarComoLida}
+                onMarcarLida={marcarChatComoLido}
                 chatInicialId={chatAbrirId}
                 onConsumeChatInicial={consumeChatInicial}
               />
@@ -202,7 +219,7 @@ function AppContent() {
       {toast && (
         <div className="toast-alert" role="status" aria-live="polite">
           <div className="toast-header">
-            <strong>Nova mensagem • {toast.nomeNegocio}</strong>
+            <strong>{toast.titulo}</strong>
             <button
               type="button"
               className="toast-close"
@@ -213,15 +230,18 @@ function AppContent() {
             </button>
           </div>
           <p className="toast-body">
-            <span>{toast.ultimoAutorNome}:</span> {toast.previaConteudo}
+            {toast.autor ? <span>{toast.autor}: </span> : null}
+            {toast.descricao}
           </p>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => handleAbrirConversaDoToast(toast)}
-          >
-            Abrir conversa
-          </button>
+          {toast.acao && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => handleAbrirNotificacao(toast)}
+            >
+              Abrir conversa
+            </button>
+          )}
         </div>
       )}
 

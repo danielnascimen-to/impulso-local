@@ -17,7 +17,10 @@ import com.transformafuturos.impulsolocal.security.UsuarioPrincipal;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class MensagemModeracaoService {
@@ -57,13 +60,17 @@ public class MensagemModeracaoService {
         UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
                 .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
 
-        List<MensagemModeracao> ultimas = principal.isAdmin()
-                ? mensagemRepository.findUltimasMensagensAdmin()
-                : mensagemRepository.findUltimasMensagensDoUsuario(principal.getId());
+        List<MensagemModeracao> mensagens = principal.isAdmin()
+                ? mensagemRepository.findRecentesComEmpreendedor()
+                : mensagemRepository.findRecentesDoUsuario(principal.getId());
 
-        return ultimas.stream()
-                .map(MensagemResumoResponse::fromEntity)
-                .toList();
+        Map<Long, MensagemResumoResponse> maisRecentePorNegocio = new LinkedHashMap<>();
+        for (MensagemModeracao m : mensagens) {
+            Long empId = m.getEmpreendedor().getId();
+            maisRecentePorNegocio.putIfAbsent(empId, MensagemResumoResponse.fromEntity(m));
+        }
+
+        return new ArrayList<>(maisRecentePorNegocio.values());
     }
 
     @Transactional
