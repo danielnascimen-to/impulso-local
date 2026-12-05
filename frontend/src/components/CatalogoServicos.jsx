@@ -26,7 +26,10 @@ function formatarPreco(valor) {
 export function CatalogoServicos({
   empreendedorFiltro,
   onSelecionarEmpreendedor,
-  onLimparEmpreendedor
+  onLimparEmpreendedor,
+  podeVoltarMural,
+  muralTemFiltro,
+  onVoltarMural
 }) {
   const [busca, setBusca] = useState('');
   const [categoria, setCategoria] = useState('');
@@ -119,6 +122,18 @@ export function CatalogoServicos({
 
   return (
     <section className="section">
+      {podeVoltarMural && (
+        <div className="back-nav-bar">
+          <button
+            type="button"
+            className="btn btn-back"
+            onClick={onVoltarMural}
+          >
+            ← {muralTemFiltro ? 'Voltar para sua pesquisa no Mural' : 'Voltar ao Mural'}
+          </button>
+        </div>
+      )}
+
       <div className="section-header">
         <div>
           <h1>Catálogo de Serviços</h1>

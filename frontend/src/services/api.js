@@ -103,5 +103,15 @@ export const api = {
       method: 'PATCH',
       body: payload,
       auth: true
+    }),
+
+  // Gestao de equipe/usuarios (ROLE_ADMIN)
+  listarUsuariosAdmin: (params) =>
+    request(`/api/admin/usuarios${buildQuery(params)}`, { auth: true }),
+  alterarRoleUsuario: (id, role) =>
+    request(`/api/admin/usuarios/${id}/role`, {
+      method: 'PATCH',
+      body: { role },
+      auth: true
     })
 };

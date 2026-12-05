@@ -846,3 +846,35 @@ select:focus {
     grid-template-columns: 1fr;
   }
 }
+
+/* Navegacao de retorno ao Mural mantendo filtros */
+.back-nav-bar {
+  margin-bottom: 1rem;
+}
+
+.btn-back {
+  background: var(--surface);
+  color: var(--primary-hover);
+  border-color: #99f6e4;
+}
+
+.btn-back:hover:not(:disabled) {
+  background: #f0fdfa;
+  border-color: var(--primary);
+}
+
+/* Gestao de Equipe Admin */
+.badge-group {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.self-tag {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: #f1f5f9;
+  padding: 0.35rem 0.7rem;
+  border-radius: 8px;
+}

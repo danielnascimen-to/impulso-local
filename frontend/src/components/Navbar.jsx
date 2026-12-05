@@ -39,12 +39,24 @@ export function Navbar({ activeTab, onChangeTab, onOpenAuth }) {
             </button>
           )}
           {isAdmin && (
-            <button
-              className={activeTab === 'moderacao' ? 'nav-btn active admin-tab' : 'nav-btn admin-tab'}
-              onClick={() => onChangeTab('moderacao')}
-            >
-              Moderação
-            </button>
+            <>
+              <button
+                className={
+                  activeTab === 'moderacao' ? 'nav-btn active admin-tab' : 'nav-btn admin-tab'
+                }
+                onClick={() => onChangeTab('moderacao')}
+              >
+                Moderação
+              </button>
+              <button
+                className={
+                  activeTab === 'usuarios' ? 'nav-btn active admin-tab' : 'nav-btn admin-tab'
+                }
+                onClick={() => onChangeTab('usuarios')}
+              >
+                Equipe
+              </button>
+            </>
           )}
         </nav>
 
@@ -59,7 +71,11 @@ export function Navbar({ activeTab, onChangeTab, onOpenAuth }) {
                 className="btn btn-ghost"
                 onClick={() => {
                   logout();
-                  if (activeTab === 'meus' || activeTab === 'moderacao') {
+                  if (
+                    activeTab === 'meus' ||
+                    activeTab === 'moderacao' ||
+                    activeTab === 'usuarios'
+                  ) {
                     onChangeTab('mural');
                   }
                 }}

@@ -46,19 +46,24 @@ public class AdminBootstrap implements ApplicationRunner {
         }
 
         String emailNormalizado = adminEmail.trim().toLowerCase();
-        if (usuarioRepository.existsByEmailIgnoreCase(emailNormalizado)) {
-            return;
+        Usuario admin = usuarioRepository.findByEmailIgnoreCase(emailNormalizado)
+                .orElseGet(Usuario::new);
+
+        boolean novo = admin.getId() == null;
+        if (novo) {
+            admin.setNome(adminNome.trim());
+            admin.setEmail(emailNormalizado);
+            admin.setDataNascimento(LocalDate.parse(adminDataNascimento.trim()));
         }
 
-        Usuario admin = new Usuario();
-        admin.setNome(adminNome.trim());
-        admin.setEmail(emailNormalizado);
         admin.setSenhaHash(passwordEncoder.encode(adminPassword));
-        admin.setDataNascimento(LocalDate.parse(adminDataNascimento.trim()));
         admin.setRole(Role.ROLE_ADMIN);
         admin.setAtivo(true);
 
         usuarioRepository.save(admin);
-        log.info("Conta inicial ROLE_ADMIN criada para {}.", emailNormalizado);
+        log.info(
+                novo ? "Conta inicial ROLE_ADMIN criada para {}." : "Credenciais ROLE_ADMIN sincronizadas para {}.",
+                emailNormalizado
+        );
     }
 }

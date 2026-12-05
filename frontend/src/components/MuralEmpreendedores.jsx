@@ -31,18 +31,15 @@ const LOCALIZACOES_SUGERIDAS = [
   'São Gonçalo/RJ'
 ];
 
-export function MuralEmpreendedores({ onVerServicos }) {
-  const [busca, setBusca] = useState('');
-  const [ramo, setRamo] = useState('');
-  const [localizacao, setLocalizacao] = useState('');
-  const [tipoAtendimento, setTipoAtendimento] = useState('');
+export function MuralEmpreendedores({ estado, onChangeEstado, onVerServicos }) {
+  const { busca, ramo, localizacao, tipoAtendimento, page } = estado;
+
   const [filtrosAplicados, setFiltrosAplicados] = useState({
-    busca: '',
-    ramo: '',
-    localizacao: '',
-    tipoAtendimento: ''
+    busca,
+    ramo,
+    localizacao,
+    tipoAtendimento
   });
-  const [page, setPage] = useState(0);
   const [dados, setDados] = useState({
     content: [],
     page: 0,
@@ -82,23 +79,21 @@ export function MuralEmpreendedores({ onVerServicos }) {
   }, []);
 
   useEffect(() => {
+    const mudou =
+      filtrosAplicados.busca !== busca ||
+      filtrosAplicados.ramo !== ramo ||
+      filtrosAplicados.localizacao !== localizacao ||
+      filtrosAplicados.tipoAtendimento !== tipoAtendimento;
+
+    if (!mudou) return;
+
     const timer = setTimeout(() => {
-      setFiltrosAplicados((prev) => {
-        if (
-          prev.busca === busca &&
-          prev.ramo === ramo &&
-          prev.localizacao === localizacao &&
-          prev.tipoAtendimento === tipoAtendimento
-        ) {
-          return prev;
-        }
-        setPage(0);
-        return { busca, ramo, localizacao, tipoAtendimento };
-      });
+      onChangeEstado((prev) => ({ ...prev, page: 0 }));
+      setFiltrosAplicados({ busca, ramo, localizacao, tipoAtendimento });
     }, 350);
 
     return () => clearTimeout(timer);
-  }, [busca, ramo, localizacao, tipoAtendimento]);
+  }, [busca, ramo, localizacao, tipoAtendimento, filtrosAplicados, onChangeEstado]);
 
   useEffect(() => {
     let ativo = true;
@@ -130,21 +125,16 @@ export function MuralEmpreendedores({ onVerServicos }) {
   }, [filtrosAplicados, page]);
 
   function aplicarImediato(proximo) {
-    setPage(0);
+    onChangeEstado({ ...proximo, page: 0 });
     setFiltrosAplicados(proximo);
   }
 
   function limparFiltros() {
-    setBusca('');
-    setRamo('');
-    setLocalizacao('');
-    setTipoAtendimento('');
     aplicarImediato({ busca: '', ramo: '', localizacao: '', tipoAtendimento: '' });
   }
 
   function selecionarRamoRapido(valor) {
     const novoRamo = ramo === valor ? '' : valor;
-    setRamo(novoRamo);
     aplicarImediato({ busca, ramo: novoRamo, localizacao, tipoAtendimento });
   }
 
@@ -173,7 +163,7 @@ export function MuralEmpreendedores({ onVerServicos }) {
           placeholder="Buscar por negócio, nome, ramo ou bairro..."
           value={busca}
           options={sugestoes.busca}
-          onChange={setBusca}
+          onChange={(val) => onChangeEstado((prev) => ({ ...prev, busca: val }))}
           onSelect={(val) =>
             aplicarImediato({ busca: val, ramo, localizacao, tipoAtendimento })
           }
@@ -182,7 +172,7 @@ export function MuralEmpreendedores({ onVerServicos }) {
           placeholder="Ramo (clique para ver temas)"
           value={ramo}
           options={sugestoes.ramo}
-          onChange={setRamo}
+          onChange={(val) => onChangeEstado((prev) => ({ ...prev, ramo: val }))}
           onSelect={(val) =>
             aplicarImediato({ busca, ramo: val, localizacao, tipoAtendimento })
           }
@@ -191,7 +181,7 @@ export function MuralEmpreendedores({ onVerServicos }) {
           placeholder="Localização (ex: Niterói, Fonseca)"
           value={localizacao}
           options={sugestoes.localizacao}
-          onChange={setLocalizacao}
+          onChange={(val) => onChangeEstado((prev) => ({ ...prev, localizacao: val }))}
           onSelect={(val) =>
             aplicarImediato({ busca, ramo, localizacao: val, tipoAtendimento })
           }
@@ -201,7 +191,6 @@ export function MuralEmpreendedores({ onVerServicos }) {
           value={tipoAtendimento}
           onChange={(e) => {
             const val = e.target.value;
-            setTipoAtendimento(val);
             aplicarImediato({ busca, ramo, localizacao, tipoAtendimento: val });
           }}
         >
@@ -336,7 +325,9 @@ export function MuralEmpreendedores({ onVerServicos }) {
             page={dados.page}
             totalPages={dados.totalPages}
             totalElements={dados.totalElements}
-            onPageChange={setPage}
+            onPageChange={(novaPagina) =>
+              onChangeEstado((prev) => ({ ...prev, page: novaPagina }))
+            }
           />
         </>
       )}
