@@ -1,0 +1,317 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useAuth } from '../context/useAuth';
+import { api, getErrorMessage } from '../services/api';
+import type {
+  AvaliacaoResumo,
+  AvaliacoesListaResponse,
+  TipoAvaliacao
+} from '../types/api';
+
+interface RatingPillProps {
+  resumo?: AvaliacaoResumo;
+  onClick: () => void;
+}
+
+export function RatingPill({ resumo, onClick }: RatingPillProps) {
+  const total = resumo?.total ?? 0;
+  const media = resumo?.media ?? 0;
+
+  return (
+    <button
+      type="button"
+      className={total > 0 ? 'rating-pill rating-pill-rated' : 'rating-pill'}
+      onClick={onClick}
+      title="Ver avaliações e deixar comentário"
+    >
+      <span className="rating-star" aria-hidden="true">★</span>
+      {total > 0 ? (
+        <>
+          <strong>{media.toFixed(1).replace('.', ',')}</strong>
+          <span className="rating-count">
+            ({total} {total === 1 ? 'avaliação' : 'avaliações'})
+          </span>
+        </>
+      ) : (
+        <span className="rating-count">Avaliar e comentar</span>
+      )}
+    </button>
+  );
+}
+
+interface AvaliacoesModalProps {
+  alvo: {
+    tipo: TipoAvaliacao;
+    id: number;
+    titulo: string;
+    subtitulo?: string;
+    donoUsuarioId?: number | null;
+  } | null;
+  onClose: () => void;
+  onResumoAtualizado?: (alvoId: number, resumo: AvaliacaoResumo) => void;
+}
+
+function formatarData(iso?: string): string {
+  if (!iso) return '';
+  try {
+    return new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    }).format(new Date(iso));
+  } catch {
+    return '';
+  }
+}
+
+export function AvaliacoesModal({
+  alvo,
+  onClose,
+  onResumoAtualizado
+}: AvaliacoesModalProps) {
+  const { user, isAuthenticated } = useAuth();
+  const [dados, setDados] = useState<AvaliacoesListaResponse | null>(null);
+  const [nota, setNota] = useState<number>(5);
+  const [hoverNota, setHoverNota] = useState<number>(0);
+  const [comentario, setComentario] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState('');
+  const [sucesso, setSucesso] = useState('');
+
+  const carregar = useCallback(async () => {
+    if (!alvo) return;
+    setLoading(true);
+    setErro('');
+    try {
+      const res = await api.listarAvaliacoes(alvo.tipo, alvo.id);
+      setDados(res);
+      if (res.minhaAvaliacao) {
+        setNota(res.minhaAvaliacao.nota);
+        setComentario(res.minhaAvaliacao.comentario);
+      } else {
+        setNota(5);
+        setComentario('');
+      }
+    } catch (err) {
+      setErro(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [alvo]);
+
+  useEffect(() => {
+    if (!alvo) return;
+    setSucesso('');
+    setErro('');
+    carregar();
+
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose();
+    }
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [alvo, carregar, onClose]);
+
+  if (!alvo) return null;
+
+  const ehProprioDono = Boolean(
+    user?.id && alvo.donoUsuarioId && Number(user.id) === Number(alvo.donoUsuarioId)
+  );
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!alvo) return;
+    setEnviando(true);
+    setErro('');
+    setSucesso('');
+    try {
+      const res = await api.enviarAvaliacao(alvo.tipo, alvo.id, {
+        nota,
+        comentario: comentario.trim()
+      });
+      setDados(res);
+      setSucesso('Avaliação publicada com sucesso!');
+      onResumoAtualizado?.(alvo.id, {
+        alvoId: alvo.id,
+        media: res.media,
+        total: res.total
+      });
+    } catch (err) {
+      setErro(getErrorMessage(err));
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function handleExcluir(id: number) {
+    if (!alvo || !window.confirm('Remover esta avaliação?')) return;
+    setErro('');
+    setSucesso('');
+    try {
+      await api.excluirAvaliacao(id);
+      const res = await api.listarAvaliacoes(alvo.tipo, alvo.id);
+      setDados(res);
+      if (!res.minhaAvaliacao) {
+        setNota(5);
+        setComentario('');
+      }
+      setSucesso('Avaliação removida.');
+      onResumoAtualizado?.(alvo.id, {
+        alvoId: alvo.id,
+        media: res.media,
+        total: res.total
+      });
+    } catch (err) {
+      setErro(getErrorMessage(err));
+    }
+  }
+
+  const notaAtiva = hoverNota || nota;
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Avaliações de ${alvo.titulo}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal-card reviews-modal-card">
+        <div className="modal-header">
+          <div>
+            <span className="hero-eyebrow">
+              {alvo.tipo === 'EMPREENDEDOR' ? 'Avaliações do Negócio' : 'Avaliações do Serviço'}
+            </span>
+            <h2>{alvo.titulo}</h2>
+            {alvo.subtitulo && <p className="card-subtitle">{alvo.subtitulo}</p>}
+          </div>
+          <button
+            type="button"
+            className="modal-close"
+            onClick={onClose}
+            aria-label="Fechar avaliações"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="reviews-summary-bar">
+          <div className="reviews-score">
+            <strong>{dados && dados.total > 0 ? dados.media.toFixed(1).replace('.', ',') : '—'}</strong>
+            <span>/ 5,0</span>
+          </div>
+          <div>
+            <div className="reviews-stars-static" aria-hidden="true">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <span
+                  key={i}
+                  className={
+                    dados && dados.media >= i - 0.3 ? 'star-filled' : 'star-empty'
+                  }
+                >
+                  ★
+                </span>
+              ))}
+            </div>
+            <span className="small-meta">
+              {dados
+                ? `${dados.total} ${dados.total === 1 ? 'avaliação da comunidade' : 'avaliações da comunidade'}`
+                : 'Carregando...'}
+            </span>
+          </div>
+        </div>
+
+        {sucesso && <div className="alert alert-success">{sucesso}</div>}
+        {erro && <div className="alert alert-error">{erro}</div>}
+
+        {isAuthenticated && !ehProprioDono ? (
+          <form className="review-form" onSubmit={handleSubmit}>
+            <div className="review-form-top">
+              <strong>
+                {dados?.minhaAvaliacao ? 'Editar sua avaliação' : 'Deixe sua avaliação'}
+              </strong>
+              <div className="star-picker" role="radiogroup" aria-label="Escolha de 1 a 5 estrelas">
+                {[1, 2, 3, 4, 5].map((estrela) => (
+                  <button
+                    key={estrela}
+                    type="button"
+                    className={estrela <= notaAtiva ? 'star-btn active' : 'star-btn'}
+                    onMouseEnter={() => setHoverNota(estrela)}
+                    onMouseLeave={() => setHoverNota(0)}
+                    onClick={() => setNota(estrela)}
+                    aria-label={`${estrela} ${estrela === 1 ? 'estrela' : 'estrelas'}`}
+                  >
+                    ★
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <textarea
+              required
+              rows={2}
+              maxLength={600}
+              placeholder="Conte como foi o atendimento, qualidade ou pontualidade..."
+              value={comentario}
+              onChange={(e) => setComentario(e.target.value)}
+            />
+
+            <div className="review-form-actions">
+              <span className="small-meta">{comentario.length}/600</span>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={enviando}>
+                {enviando
+                  ? 'Salvando...'
+                  : dados?.minhaAvaliacao
+                    ? 'Atualizar avaliação'
+                    : 'Publicar avaliação'}
+              </button>
+            </div>
+          </form>
+        ) : !isAuthenticated ? (
+          <div className="review-login-hint">
+            Faça login na sua conta para avaliar e comentar.
+          </div>
+        ) : null}
+
+        <div className="reviews-list">
+          {loading ? (
+            <div className="chat-empty">Carregando comentários...</div>
+          ) : !dados || dados.avaliacoes.length === 0 ? (
+            <div className="chat-empty">
+              Ainda não há comentários aqui. Seja o primeiro a avaliar!
+            </div>
+          ) : (
+            dados.avaliacoes.map((item) => (
+              <article key={item.id} className="review-item">
+                <div className="review-item-header">
+                  <div>
+                    <strong>{item.autorNome}</strong>
+                    <span className="review-item-stars" aria-label={`Nota ${item.nota} de 5`}>
+                      {'★'.repeat(item.nota)}
+                      {'☆'.repeat(5 - item.nota)}
+                    </span>
+                  </div>
+                  <div className="review-item-right">
+                    <span className="small-meta">{formatarData(item.atualizadoEm || item.criadoEm)}</span>
+                    {item.podeExcluir && (
+                      <button
+                        type="button"
+                        className="btn-link-danger"
+                        onClick={() => handleExcluir(item.id)}
+                      >
+                        Excluir
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <p className="review-item-text">{item.comentario}</p>
+              </article>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

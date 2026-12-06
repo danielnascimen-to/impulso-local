@@ -122,15 +122,15 @@ public class SecurityConfig {
                         .requestMatchers("/api/notificacoes/**").hasAnyRole("USER", "ADMIN")
 
                         .requestMatchers(HttpMethod.GET, "/api/cursos/**").hasAnyRole("USER", "ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/empreendedores/**", "/api/servicos/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/empreendedores/**", "/api/servicos/**", "/api/avaliacoes/**").permitAll()
 
                         .requestMatchers(HttpMethod.POST, "/api/cursos/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/cursos/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/cursos/**").hasRole("ADMIN")
 
-                        .requestMatchers(HttpMethod.POST, "/api/empreendedores/**", "/api/servicos/**").hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/empreendedores/**", "/api/servicos/**", "/api/avaliacoes/**").hasAnyRole("USER", "ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/empreendedores/**", "/api/servicos/**").hasAnyRole("USER", "ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/empreendedores/**", "/api/servicos/**").hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/empreendedores/**", "/api/servicos/**", "/api/avaliacoes/**").hasAnyRole("USER", "ADMIN")
 
                         .anyRequest().denyAll()
                 )

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/useAuth';
 import { api, getErrorMessage } from '../services/api';
-import type { EmpreendedorFiltro, PaginaResponse, Servico } from '../types/api';
+import type { AvaliacaoResumo, EmpreendedorFiltro, PaginaResponse, Servico } from '../types/api';
 import { buildWhatsAppUrl, formatTipoAtendimento } from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
 import { getInitials, getPlaceholderGradient, sanitizeImageUrl } from '../utils/imageHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
+import { AvaliacoesModal, RatingPill } from './AvaliacoesModal';
 import { DenunciaServicoModal } from './DenunciaServicoModal';
 import { EmpreendedorModal } from './EmpreendedorModal';
 import { Pagination } from './Pagination';
@@ -65,6 +66,8 @@ export function CatalogoServicos({
   const [avisoDenuncia, setAvisoDenuncia] = useState('');
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
+  const [resumosAvaliacoes, setResumosAvaliacoes] = useState<Record<number, AvaliacaoResumo>>({});
+  const [avaliacaoAlvo, setAvaliacaoAlvo] = useState<Servico | null>(null);
 
   useEffect(() => {
     let ativo = true;
@@ -121,7 +124,22 @@ export function CatalogoServicos({
         size: 12
       })
       .then((res) => {
-        if (ativo) setDados(res);
+        if (!ativo) return;
+        setDados(res);
+        const ids = (res?.content || []).map((s) => s.id);
+        if (ids.length > 0) {
+          api
+            .listarResumosAvaliacoes('SERVICO', ids)
+            .then((mapa) => {
+              if (!ativo || !mapa) return;
+              const convertido: Record<number, AvaliacaoResumo> = {};
+              for (const [k, v] of Object.entries(mapa)) {
+                convertido[Number(k)] = v;
+              }
+              setResumosAvaliacoes(convertido);
+            })
+            .catch(() => {});
+        }
       })
       .catch((err) => {
         if (ativo) setErro(getErrorMessage(err));
@@ -252,6 +270,12 @@ export function CatalogoServicos({
                       <span className="badge badge-ramo">{srv.categoria}</span>
                       <span className="price-tag">{formatarPreco(srv.preco)}</span>
                     </div>
+                    <div style={{ margin: '0.2rem 0 0.35rem' }}>
+                      <RatingPill
+                        resumo={resumosAvaliacoes[srv.id]}
+                        onClick={() => setAvaliacaoAlvo(srv)}
+                      />
+                    </div>
                     <h2 className="card-title">{srv.titulo}</h2>
                     <p className="card-desc">{srv.descricao}</p>
 
@@ -328,6 +352,22 @@ export function CatalogoServicos({
         empreendedor={empreendedorModal}
         onClose={() => setEmpreendedorModal(null)}
         onFiltrarServicos={onSelecionarEmpreendedor}
+      />
+      <AvaliacoesModal
+        alvo={
+          avaliacaoAlvo
+            ? {
+                tipo: 'SERVICO',
+                id: avaliacaoAlvo.id,
+                titulo: avaliacaoAlvo.titulo,
+                subtitulo: `${avaliacaoAlvo.nomeNegocio} • ${avaliacaoAlvo.categoria}`
+              }
+            : null
+        }
+        onClose={() => setAvaliacaoAlvo(null)}
+        onResumoAtualizado={(alvoId, resumo) =>
+          setResumosAvaliacoes((prev) => ({ ...prev, [alvoId]: resumo }))
+        }
       />
     </section>
   );

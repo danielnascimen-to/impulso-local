@@ -1,6 +1,6 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { api, getErrorMessage } from '../services/api';
-import type { Empreendedor, MuralState, PaginaResponse, TipoAtendimento } from '../types/api';
+import type { AvaliacaoResumo, Empreendedor, MuralState, PaginaResponse, TipoAtendimento } from '../types/api';
 import {
   buildInstagramLink,
   buildWhatsAppUrl,
@@ -11,6 +11,7 @@ import {
 import { mergeUnique } from '../utils/filterHelpers';
 import { getInitials, getPlaceholderGradient, sanitizeImageUrl } from '../utils/imageHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
+import { AvaliacoesModal, RatingPill } from './AvaliacoesModal';
 import { BrandLogo } from './BrandLogo';
 import { MuralCarousel } from './MuralCarousel';
 import { Pagination } from './Pagination';
@@ -71,6 +72,8 @@ export function MuralEmpreendedores({
   });
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
+  const [resumosAvaliacoes, setResumosAvaliacoes] = useState<Record<number, AvaliacaoResumo>>({});
+  const [avaliacaoAlvo, setAvaliacaoAlvo] = useState<Empreendedor | null>(null);
 
   useEffect(() => {
     let ativo = true;
@@ -135,7 +138,22 @@ export function MuralEmpreendedores({
         size: 12
       })
       .then((res) => {
-        if (ativo) setDados(res);
+        if (!ativo) return;
+        setDados(res);
+        const ids = (res?.content || []).map((e) => e.id);
+        if (ids.length > 0) {
+          api
+            .listarResumosAvaliacoes('EMPREENDEDOR', ids)
+            .then((mapa) => {
+              if (!ativo || !mapa) return;
+              const convertido: Record<number, AvaliacaoResumo> = {};
+              for (const [k, v] of Object.entries(mapa)) {
+                convertido[Number(k)] = v;
+              }
+              setResumosAvaliacoes(convertido);
+            })
+            .catch(() => {});
+        }
       })
       .catch((err) => {
         if (ativo) setErro(getErrorMessage(err));
@@ -169,7 +187,7 @@ export function MuralEmpreendedores({
     <section className="section">
       <div className="mural-intro-banner">
         <div className="mural-intro-copy">
-          <span className="mural-intro-eyebrow">Diretório verificado de Niterói e região</span>
+          <span className="mural-intro-eyebrow">Rede de Empreendedores de Niterói e Região</span>
           <h1>Mural de Empreendedores Locais</h1>
           <p>
             Descubra negócios verificados perto de você. Todos os perfis passam por
@@ -302,6 +320,10 @@ export function MuralEmpreendedores({
                   <div className="card-body-padded">
                     <div className="card-top">
                       <span className="badge badge-ramo">{emp.ramoAtuacao}</span>
+                      <RatingPill
+                        resumo={resumosAvaliacoes[emp.id]}
+                        onClick={() => setAvaliacaoAlvo(emp)}
+                      />
                     </div>
                     <h2 className="card-title">{emp.nomeNegocio}</h2>
                     <p className="card-subtitle">Por {emp.nome}</p>
@@ -378,6 +400,23 @@ export function MuralEmpreendedores({
           />
         </>
       )}
+      <AvaliacoesModal
+        alvo={
+          avaliacaoAlvo
+            ? {
+                tipo: 'EMPREENDEDOR',
+                id: avaliacaoAlvo.id,
+                titulo: avaliacaoAlvo.nomeNegocio,
+                subtitulo: `${avaliacaoAlvo.ramoAtuacao} • ${avaliacaoAlvo.localizacao}`,
+                donoUsuarioId: avaliacaoAlvo.usuarioId
+              }
+            : null
+        }
+        onClose={() => setAvaliacaoAlvo(null)}
+        onResumoAtualizado={(alvoId, resumo) =>
+          setResumosAvaliacoes((prev) => ({ ...prev, [alvoId]: resumo }))
+        }
+      />
     </section>
   );
 }

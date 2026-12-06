@@ -4,7 +4,10 @@ import type {
   DenunciaServico,
   NotificacaoBackend,
   SuporteMensagem,
+  AvaliacaoResumo,
+  AvaliacoesListaResponse,
   SuportePayload,
+  TipoAvaliacao,
   Empreendedor,
   EmpreendedorPayload,
   MensagemModeracao,
@@ -211,6 +214,20 @@ export const api = {
       body: { status },
       auth: true
     }),
+  listarResumosAvaliacoes: (tipo: TipoAvaliacao, ids?: number[]) => {
+    const query = ids && ids.length > 0 ? `?tipo=${tipo}&ids=${ids.join(',')}` : `?tipo=${tipo}`;
+    return request<Record<string, AvaliacaoResumo>>(`/api/avaliacoes/resumos${query}`);
+  },
+  listarAvaliacoes: (tipo: TipoAvaliacao, alvoId: number) =>
+    request<AvaliacoesListaResponse>(`/api/avaliacoes/${tipo}/${alvoId}`, { auth: true }),
+  enviarAvaliacao: (tipo: TipoAvaliacao, alvoId: number, payload: { nota: number; comentario: string }) =>
+    request<AvaliacoesListaResponse>(`/api/avaliacoes/${tipo}/${alvoId}`, {
+      method: 'POST',
+      body: payload,
+      auth: true
+    }),
+  excluirAvaliacao: (id: number) =>
+    request<void>(`/api/avaliacoes/${id}`, { method: 'DELETE', auth: true }),
   listarCursos: (params?: QueryParams) =>
     request<PaginaResponse<Curso>>(`/api/cursos${buildQuery(params)}`, { auth: true }),
 

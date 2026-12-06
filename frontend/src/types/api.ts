@@ -198,3 +198,31 @@ export interface DenunciaServico {
   status: string;
   criadoEm: string;
 }
+
+export type TipoAvaliacao = 'EMPREENDEDOR' | 'SERVICO';
+
+export interface AvaliacaoResumo {
+  alvoId: number;
+  media: number;
+  total: number;
+}
+
+export interface AvaliacaoItem {
+  id: number;
+  usuarioId: number | null;
+  autorNome: string;
+  nota: number;
+  comentario: string;
+  podeExcluir: boolean;
+  criadoEm: string;
+  atualizadoEm: string;
+}
+
+export interface AvaliacoesListaResponse {
+  tipoAlvo: TipoAvaliacao;
+  alvoId: number;
+  media: number;
+  total: number;
+  minhaAvaliacao: AvaliacaoItem | null;
+  avaliacoes: AvaliacaoItem[];
+}
