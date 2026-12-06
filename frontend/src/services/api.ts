@@ -16,7 +16,7 @@ import type {
 } from '../types/api';
 
 const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/$/, '');
-const TOKEN_KEY = 'impulso_local_token';
+const TOKEN_KEY = 'vizin_token';
 
 export type QueryParams = Record<string, string | number | boolean | null | undefined>;
 

@@ -1,13 +1,13 @@
 services:
   mysql:
     image: docker.io/library/mysql:8.4
-    container_name: impulso-local-mysql
+    container_name: vizin-mysql
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_local_dev}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-db_impulso_local}
-      MYSQL_USER: ${MYSQL_USER:-impulso_user}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-impulso_pass}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-vizin}
+      MYSQL_USER: ${MYSQL_USER:-vizin_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-vizin_pass}
     ports:
       - "${MYSQL_PORT:-3306}:3306"
     volumes:

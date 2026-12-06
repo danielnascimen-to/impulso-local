@@ -16,7 +16,7 @@ import { api } from './services/api';
 import type { EmpreendedorFiltro, MuralState, NotificacaoItem } from './types/api';
 import { pathToTab, TAB_TO_PATH, type AppTab } from './utils/routeHelpers';
 
-const MURAL_STORAGE_KEY = 'impulso_local_mural_state';
+const MURAL_STORAGE_KEY = 'vizin_mural_state';
 const INITIAL_MURAL_STATE: MuralState = {
   busca: '',
   ramo: '',

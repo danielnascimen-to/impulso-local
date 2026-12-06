@@ -1,0 +1,284 @@
+package com.vizin.service;
+
+import com.vizin.dto.EmpreendedorRequest;
+import com.vizin.dto.EmpreendedorResponse;
+import com.vizin.dto.ModeracaoEmpreendedorRequest;
+import com.vizin.dto.PaginaResponse;
+import com.vizin.enums.StatusModeracao;
+import com.vizin.enums.TipoAtendimento;
+import com.vizin.exception.AcessoNegadoException;
+import com.vizin.exception.ConflitoException;
+import com.vizin.exception.CredenciaisInvalidasException;
+import com.vizin.exception.RecursoNaoEncontradoException;
+import com.vizin.model.Empreendedor;
+import com.vizin.model.Usuario;
+import com.vizin.repository.EmpreendedorRepository;
+import com.vizin.repository.UsuarioRepository;
+import com.vizin.security.ContextoAutenticacao;
+import com.vizin.security.UsuarioPrincipal;
+import com.vizin.util.PageUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Set;
+import java.util.regex.Pattern;
+
+@Service
+public class EmpreendedorService {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id", "nome", "nomeNegocio", "ramoAtuacao", "localizacao", "tipoAtendimento", "status", "criadoEm"
+    );
+    private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "id");
+    private static final Pattern INSTAGRAM_HANDLE_PATTERN = Pattern.compile("^[A-Za-z0-9._]{1,30}$");
+    private static final Pattern SAFE_DATA_IMAGE_PATTERN = Pattern.compile(
+            "^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$"
+    );
+
+    private final EmpreendedorRepository repository;
+    private final UsuarioRepository usuarioRepository;
+    private final ContextoAutenticacao contextoAutenticacao;
+
+    public EmpreendedorService(
+            EmpreendedorRepository repository,
+            UsuarioRepository usuarioRepository,
+            ContextoAutenticacao contextoAutenticacao
+    ) {
+        this.repository = repository;
+        this.usuarioRepository = usuarioRepository;
+        this.contextoAutenticacao = contextoAutenticacao;
+    }
+
+    @Transactional(readOnly = true)
+    public PaginaResponse<EmpreendedorResponse> listarPublicos(
+            String ramo,
+            String localizacao,
+            TipoAtendimento tipoAtendimento,
+            String busca,
+            Pageable pageable
+    ) {
+        Pageable safePageable = PageUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
+        Page<EmpreendedorResponse> page = repository
+                .buscarPorStatusEFiltros(
+                        StatusModeracao.APROVADO,
+                        normalizarFiltro(ramo),
+                        normalizarFiltro(localizacao),
+                        tipoAtendimento,
+                        normalizarFiltro(busca),
+                        safePageable
+                )
+                .map(this::toResponse);
+
+        return PaginaResponse.fromPage(page);
+    }
+
+    @Transactional(readOnly = true)
+    public PaginaResponse<EmpreendedorResponse> listarMeus(Pageable pageable) {
+        UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
+                .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
+
+        Pageable safePageable = PageUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
+        Page<EmpreendedorResponse> page = repository
+                .buscarPorUsuarioId(principal.getId(), safePageable)
+                .map(e -> EmpreendedorResponse.fromEntity(e, true));
+
+        return PaginaResponse.fromPage(page);
+    }
+
+    @Transactional(readOnly = true)
+    public PaginaResponse<EmpreendedorResponse> listarParaAdmin(
+            StatusModeracao status,
+            String busca,
+            Pageable pageable
+    ) {
+        Pageable safePageable = PageUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
+        Page<EmpreendedorResponse> page = repository
+                .buscarParaAdmin(status, normalizarFiltro(busca), safePageable)
+                .map(e -> EmpreendedorResponse.fromEntity(e, true));
+
+        return PaginaResponse.fromPage(page);
+    }
+
+    @Transactional(readOnly = true)
+    public EmpreendedorResponse buscarPorId(Long id) {
+        Empreendedor empreendedor = repository.buscarPorIdComUsuario(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor não encontrado."));
+
+        boolean podeGerenciar = contextoAutenticacao.podeGerenciar(extrairDonoId(empreendedor));
+        if (empreendedor.getStatus() != StatusModeracao.APROVADO && !podeGerenciar) {
+            throw new RecursoNaoEncontradoException("Empreendedor não encontrado.");
+        }
+
+        return EmpreendedorResponse.fromEntity(empreendedor, podeGerenciar);
+    }
+
+    @Transactional
+    public EmpreendedorResponse criar(EmpreendedorRequest request) {
+        UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
+                .orElseThrow(() -> new CredenciaisInvalidasException("Usuário não autenticado."));
+
+        String email = request.email().trim().toLowerCase();
+        if (repository.existsByEmailIgnoreCase(email)) {
+            throw new ConflitoException("Já existe um empreendedor cadastrado com este e-mail.");
+        }
+
+        Usuario dono = usuarioRepository.findById(principal.getId())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário autenticado não encontrado."));
+
+        Empreendedor empreendedor = new Empreendedor();
+        aplicarDados(empreendedor, request, email);
+        empreendedor.setUsuario(dono);
+        empreendedor.setStatus(principal.isAdmin() ? StatusModeracao.APROVADO : StatusModeracao.PENDENTE);
+        empreendedor.setMotivoRejeicao(null);
+
+        Empreendedor salvo = repository.save(empreendedor);
+        return EmpreendedorResponse.fromEntity(salvo, true);
+    }
+
+    @Transactional
+    public EmpreendedorResponse atualizar(Long id, EmpreendedorRequest request) {
+        Empreendedor empreendedor = repository.buscarPorIdComUsuario(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor não encontrado."));
+
+        validarPropriedade(empreendedor, "Você não tem permissão para alterar este empreendedor.");
+
+        String email = request.email().trim().toLowerCase();
+        if (repository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
+            throw new ConflitoException("Já existe outro empreendedor cadastrado com este e-mail.");
+        }
+
+        aplicarDados(empreendedor, request, email);
+
+        boolean isAdmin = contextoAutenticacao.obterUsuarioLogado()
+                .map(UsuarioPrincipal::isAdmin)
+                .orElse(false);
+
+        if (!isAdmin) {
+            empreendedor.setStatus(StatusModeracao.PENDENTE);
+            empreendedor.setMotivoRejeicao(null);
+        }
+
+        Empreendedor atualizado = repository.save(empreendedor);
+        return EmpreendedorResponse.fromEntity(atualizado, true);
+    }
+
+    @Transactional
+    public EmpreendedorResponse moderar(Long id, ModeracaoEmpreendedorRequest request) {
+        Empreendedor empreendedor = repository.buscarPorIdComUsuario(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor não encontrado."));
+
+        if (request.status() == StatusModeracao.REJEITADO) {
+            if (request.motivoRejeicao() == null || request.motivoRejeicao().isBlank()) {
+                throw new IllegalArgumentException("Informe o motivo da rejeição.");
+            }
+            empreendedor.setStatus(StatusModeracao.REJEITADO);
+            empreendedor.setMotivoRejeicao(request.motivoRejeicao().trim());
+        } else {
+            empreendedor.setStatus(request.status());
+            empreendedor.setMotivoRejeicao(null);
+        }
+
+        Empreendedor salvo = repository.save(empreendedor);
+        return EmpreendedorResponse.fromEntity(salvo, true);
+    }
+
+    @Transactional
+    public void deletar(Long id) {
+        Empreendedor empreendedor = repository.buscarPorIdComUsuario(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Empreendedor não encontrado."));
+
+        validarPropriedade(empreendedor, "Você não tem permissão para excluir este empreendedor.");
+
+        repository.delete(empreendedor);
+    }
+
+    private EmpreendedorResponse toResponse(Empreendedor e) {
+        boolean podeVerPrivado = contextoAutenticacao.podeVerEmailCompleto(extrairDonoId(e));
+        return EmpreendedorResponse.fromEntity(e, podeVerPrivado);
+    }
+
+    private void validarPropriedade(Empreendedor empreendedor, String mensagemErro) {
+        if (!contextoAutenticacao.podeGerenciar(extrairDonoId(empreendedor))) {
+            throw new AcessoNegadoException(mensagemErro);
+        }
+    }
+
+    private Long extrairDonoId(Empreendedor empreendedor) {
+        return empreendedor.getUsuario() != null ? empreendedor.getUsuario().getId() : null;
+    }
+
+    private void aplicarDados(Empreendedor entity, EmpreendedorRequest request, String emailNormalizado) {
+        entity.setNome(request.nome().trim());
+        entity.setNomeNegocio(request.nomeNegocio().trim());
+        entity.setRamoAtuacao(request.ramoAtuacao().trim());
+        entity.setTelefone(request.telefone().trim());
+        entity.setEmail(emailNormalizado);
+        entity.setLocalizacao(request.localizacao().trim());
+        entity.setTipoAtendimento(
+                request.tipoAtendimento() != null ? request.tipoAtendimento() : TipoAtendimento.PRESENCIAL
+        );
+        entity.setInstagram(normalizarInstagram(request.instagram()));
+        entity.setSitePortfolio(normalizarSitePortfolio(request.sitePortfolio()));
+        entity.setImagemUrl(normalizarImagemUrl(request.imagemUrl()));
+    }
+
+    private String normalizarInstagram(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        String limpo = valor.trim()
+                .replaceFirst("(?i)^https?://(www\\.)?instagram\\.com/", "")
+                .replaceFirst("[/?#].*$", "")
+                .replaceFirst("^@+", "");
+
+        if (!INSTAGRAM_HANDLE_PATTERN.matcher(limpo).matches()) {
+            throw new IllegalArgumentException(
+                    "Instagram inválido. Informe apenas o @usuário (letras, números, ponto ou underline)."
+            );
+        }
+        return "@" + limpo;
+    }
+
+    private String normalizarSitePortfolio(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        String limpo = valor.trim();
+        if (!limpo.startsWith("http://") && !limpo.startsWith("https://")) {
+            throw new IllegalArgumentException("O site/portfólio deve começar com http:// ou https://");
+        }
+        return limpo;
+    }
+
+    private String normalizarImagemUrl(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        String limpo = valor.trim();
+        if (limpo.startsWith("http://") || limpo.startsWith("https://")) {
+            if (limpo.length() > 1000) {
+                throw new IllegalArgumentException("O link da imagem deve ter no máximo 1000 caracteres.");
+            }
+            return limpo;
+        }
+        if (SAFE_DATA_IMAGE_PATTERN.matcher(limpo).matches()) {
+            if (limpo.length() > 600000) {
+                throw new IllegalArgumentException("A imagem enviada é muito grande. Tente uma foto menor.");
+            }
+            return limpo;
+        }
+        throw new IllegalArgumentException(
+                "Formato de imagem inválido. Envie um arquivo PNG, JPG ou WebP ou informe uma URL http(s)://."
+        );
+    }
+
+    private String normalizarFiltro(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        return valor.trim();
+    }
+}

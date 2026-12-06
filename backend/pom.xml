@@ -11,11 +11,11 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.transformafuturos</groupId>
-    <artifactId>impulso-local-api</artifactId>
+    <groupId>com.vizin</groupId>
+    <artifactId>vizin-api</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>impulso-local-api</name>
-    <description>API REST do Hub Impulso Local (ODS 4, 8 e 10)</description>
+    <name>vizin-api</name>
+    <description>API REST da Vizin — Negócios Locais, Serviços e Capacitação</description>
 
     <properties>
         <java.version>21</java.version>

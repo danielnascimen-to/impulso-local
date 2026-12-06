@@ -41,7 +41,7 @@ function saveSeenMap(storageKey: string | null, map: SeenMap): void {
 export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotificationsParams) {
   const userKey = user?.id ?? user?.email ?? user?.nome ?? null;
   const storageKey = userKey
-    ? `impulso_local_notif_seen_${String(userKey).toLowerCase()}`
+    ? `vizin_notif_seen_${String(userKey).toLowerCase()}`
     : null;
 
   const [chatNotifications, setChatNotifications] = useState<NotificacaoItem[]>([]);
