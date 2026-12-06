@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/useAuth';
 import { api, getErrorMessage } from '../services/api';
 import type {
@@ -84,41 +84,61 @@ export function AvaliacoesModal({
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
 
-  const carregar = useCallback(async () => {
-    if (!alvo) return;
-    setLoading(true);
-    setErro('');
-    try {
-      const res = await api.listarAvaliacoes(alvo.tipo, alvo.id);
-      setDados(res);
-      if (res.minhaAvaliacao) {
-        setNota(res.minhaAvaliacao.nota);
-        setComentario(res.minhaAvaliacao.comentario);
-      } else {
-        setNota(5);
-        setComentario('');
+  const alvoTipo = alvo?.tipo ?? null;
+  const alvoId = alvo?.id ?? null;
+
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const carregar = useCallback(
+    async (silencioso = false) => {
+      if (!alvoTipo || !alvoId) return;
+      if (!silencioso) {
+        setLoading(true);
       }
-    } catch (err) {
-      setErro(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [alvo]);
+      setErro('');
+      try {
+        const res = await api.listarAvaliacoes(alvoTipo, alvoId);
+        setDados(res);
+        if (res.minhaAvaliacao) {
+          setNota(res.minhaAvaliacao.nota);
+          setComentario(res.minhaAvaliacao.comentario);
+        } else {
+          setNota(5);
+          setComentario('');
+        }
+      } catch (err) {
+        setErro(getErrorMessage(err));
+      } finally {
+        if (!silencioso) {
+          setLoading(false);
+        }
+      }
+    },
+    [alvoTipo, alvoId]
+  );
 
   useEffect(() => {
-    if (!alvo) return;
+    if (!alvoTipo || !alvoId) {
+      setDados(null);
+      return;
+    }
+
+    setDados(null);
     setSucesso('');
     setErro('');
     setSolicitandoId(null);
     setMotivoExclusao('');
-    carregar();
+    carregar(false);
 
     function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     }
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
-  }, [alvo, carregar, onClose]);
+  }, [alvoTipo, alvoId, carregar]);
 
   if (!alvo) return null;
 
@@ -189,7 +209,7 @@ export function AvaliacoesModal({
       setSolicitandoId(null);
       setMotivoExclusao('');
       setSucesso('Solicitação enviada! O administrador analisará o pedido de exclusão.');
-      await carregar();
+      await carregar(true);
     } catch (err) {
       setErro(getErrorMessage(err));
     } finally {

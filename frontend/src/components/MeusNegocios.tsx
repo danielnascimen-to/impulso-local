@@ -8,12 +8,15 @@ import {
 } from 'react';
 import { api, ApiError, getErrorMessage } from '../services/api';
 import type {
+  AvaliacaoResumo,
   Empreendedor,
   EmpreendedorPayload,
   NotificacaoItem,
   PaginaResponse,
+  Servico,
   StatusModeracao,
-  TipoAtendimento
+  TipoAtendimento,
+  TipoAvaliacao
 } from '../types/api';
 import {
   buildInstagramLink,
@@ -21,10 +24,13 @@ import {
   sanitizeExternalUrl,
   TIPO_ATENDIMENTO_OPTIONS
 } from '../utils/contactHelpers';
-import { compressImageFile, sanitizeImageUrl } from '../utils/imageHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
+import { compressImageFile, sanitizeImageUrl } from '../utils/imageHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
+import { AvaliacoesModal, RatingPill } from './AvaliacoesModal';
 import { ChatModeracao } from './ChatModeracao';
+import { GerenciarServicosNegocio } from './GerenciarServicosNegocio';
+import { Pagination } from './Pagination';
 
 const RAMOS_ATUACAO_SUGERIDOS = [
   'Gastronomia Artesanal',
@@ -43,8 +49,6 @@ const RAMOS_ATUACAO_SUGERIDOS = [
   'Consultoria e Finanças',
   'Comércio de Bairro'
 ];
-import { GerenciarServicosNegocio } from './GerenciarServicosNegocio';
-import { Pagination } from './Pagination';
 
 interface EmpreendedorFormState {
   nome: string;
@@ -57,6 +61,14 @@ interface EmpreendedorFormState {
   instagram: string;
   sitePortfolio: string;
   imagemUrl: string;
+}
+
+interface AvaliacaoAlvoPainel {
+  tipo: TipoAvaliacao;
+  id: number;
+  titulo: string;
+  subtitulo?: string;
+  donoUsuarioId?: number | null;
 }
 
 const INITIAL_FORM: EmpreendedorFormState = {
@@ -108,6 +120,14 @@ export function MeusNegocios({
   const [erro, setErro] = useState('');
   const [camposErro, setCamposErro] = useState<Record<string, string> | null>(null);
   const [sucesso, setSucesso] = useState('');
+
+  // Acompanhamento de avaliações recebidas (negócios e serviços)
+  const [resumosEmp, setResumosEmp] = useState<Record<number, AvaliacaoResumo>>({});
+  const [resumosSrv, setResumosSrv] = useState<Record<number, AvaliacaoResumo>>({});
+  const [meusServicos, setMeusServicos] = useState<Servico[]>([]);
+  const [loadingAvaliacoes, setLoadingAvaliacoes] = useState(false);
+  const [avaliacaoAlvo, setAvaliacaoAlvo] = useState<AvaliacaoAlvoPainel | null>(null);
+
   const formPanelRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -129,11 +149,89 @@ export function MeusNegocios({
   }, [carregar, page]);
 
   useEffect(() => {
+    let ativo = true;
+    const aprovados = dados.content.filter((e) => e.status === 'APROVADO');
+
+    if (aprovados.length === 0) {
+      setResumosEmp({});
+      setResumosSrv({});
+      setMeusServicos([]);
+      setLoadingAvaliacoes(false);
+      return;
+    }
+
+    setLoadingAvaliacoes(true);
+    const empIds = aprovados.map((e) => e.id);
+
+    Promise.all([
+      api.listarResumosAvaliacoes('EMPREENDEDOR', empIds).catch(() => ({})),
+      Promise.all(
+        empIds.map((empId) =>
+          api
+            .listarServicos({ empreendedorId: empId, page: 0, size: 50 })
+            .then((res) => res?.content || [])
+            .catch(() => [] as Servico[])
+        )
+      )
+    ])
+      .then(async ([mapaEmp, listasServicos]) => {
+        if (!ativo) return;
+
+        const convEmp: Record<number, AvaliacaoResumo> = {};
+        for (const [k, v] of Object.entries(mapaEmp || {})) {
+          convEmp[Number(k)] = v as AvaliacaoResumo;
+        }
+        setResumosEmp(convEmp);
+
+        const todosServicos = listasServicos.flat();
+        setMeusServicos(todosServicos);
+
+        if (todosServicos.length > 0) {
+          const srvIds = todosServicos.map((s) => s.id);
+          const mapaSrv = await api
+            .listarResumosAvaliacoes('SERVICO', srvIds)
+            .catch(() => ({}));
+          if (!ativo) return;
+
+          const convSrv: Record<number, AvaliacaoResumo> = {};
+          for (const [k, v] of Object.entries(mapaSrv || {})) {
+            convSrv[Number(k)] = v as AvaliacaoResumo;
+          }
+          setResumosSrv(convSrv);
+        } else {
+          setResumosSrv({});
+        }
+      })
+      .finally(() => {
+        if (ativo) setLoadingAvaliacoes(false);
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [dados.content]);
+
+  useEffect(() => {
     if (chatInicialId) {
       setChatAbertoId(chatInicialId);
       onConsumeChatInicial?.();
     }
   }, [chatInicialId, onConsumeChatInicial]);
+
+  const fecharAvaliacoes = useCallback(() => {
+    setAvaliacaoAlvo(null);
+  }, []);
+
+  const handleResumoAtualizado = useCallback(
+    (alvoId: number, resumo: AvaliacaoResumo) => {
+      if (avaliacaoAlvo?.tipo === 'SERVICO') {
+        setResumosSrv((prev) => ({ ...prev, [alvoId]: resumo }));
+      } else {
+        setResumosEmp((prev) => ({ ...prev, [alvoId]: resumo }));
+      }
+    },
+    [avaliacaoAlvo?.tipo]
+  );
 
   function iniciarEdicao(emp: Empreendedor) {
     setErro('');
@@ -239,6 +337,10 @@ export function MeusNegocios({
 
   const previewUrl = sanitizeImageUrl(form.imagemUrl);
   const isUploadedDataUrl = form.imagemUrl.startsWith('data:image/');
+  const negociosAprovados = dados.content.filter((e) => e.status === 'APROVADO');
+  const totalAvaliacoesRecebidas =
+    Object.values(resumosEmp).reduce((acc, r) => acc + (r?.total || 0), 0) +
+    Object.values(resumosSrv).reduce((acc, r) => acc + (r?.total || 0), 0);
 
   return (
     <section className="section">
@@ -246,7 +348,7 @@ export function MeusNegocios({
         <div>
           <h1>Meus Negócios</h1>
           <p>
-            Cadastre seu empreendimento, envie uma logo ou foto do serviço e acompanhe a aprovação.
+            Cadastre seu empreendimento, gerencie serviços, acompanhe a aprovação e visualize as avaliações recebidas.
           </p>
         </div>
       </div>
@@ -579,21 +681,35 @@ export function MeusNegocios({
                             : 'Editar cadastro'}
                         </button>
                         {emp.status === 'APROVADO' && (
-                          <button
-                            type="button"
-                            className={
-                              servicosAbertoId === emp.id
-                                ? 'btn btn-primary btn-sm'
-                                : 'btn btn-secondary btn-sm'
-                            }
-                            onClick={() =>
-                              setServicosAbertoId(servicosAbertoId === emp.id ? null : emp.id)
-                            }
-                          >
-                            {servicosAbertoId === emp.id
-                              ? 'Fechar produtos/serviços'
-                              : 'Produtos / Serviços'}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className={
+                                servicosAbertoId === emp.id
+                                  ? 'btn btn-primary btn-sm'
+                                  : 'btn btn-secondary btn-sm'
+                              }
+                              onClick={() =>
+                                setServicosAbertoId(servicosAbertoId === emp.id ? null : emp.id)
+                              }
+                            >
+                              {servicosAbertoId === emp.id
+                                ? 'Fechar produtos/serviços'
+                                : 'Produtos / Serviços'}
+                            </button>
+                            <RatingPill
+                              resumo={resumosEmp[emp.id]}
+                              onClick={() =>
+                                setAvaliacaoAlvo({
+                                  tipo: 'EMPREENDEDOR',
+                                  id: emp.id,
+                                  titulo: emp.nomeNegocio,
+                                  subtitulo: `${emp.ramoAtuacao} • ${emp.localizacao}`,
+                                  donoUsuarioId: emp.usuarioId
+                                })
+                              }
+                            />
+                          </>
                         )}
                         <button
                           type="button"
@@ -637,6 +753,126 @@ export function MeusNegocios({
           )}
         </div>
       </div>
+
+      {negociosAprovados.length > 0 && (
+        <div className="panel" style={{ marginTop: '1.5rem' }}>
+          <div className="panel-title-row">
+            <div>
+              <h2>Acompanhamento de Avaliações</h2>
+              <p className="card-subtitle">
+                Visualize notas e comentários recebidos nos seus negócios e serviços, ou solicite revisão à moderação.
+              </p>
+            </div>
+            <span className="badge badge-ramo">
+              {totalAvaliacoesRecebidas}{' '}
+              {totalAvaliacoesRecebidas === 1 ? 'avaliação recebida' : 'avaliações recebidas'}
+            </span>
+          </div>
+
+          {loadingAvaliacoes ? (
+            <div className="state-box">Carregando resumo das avaliações...</div>
+          ) : (
+            <div className="stack-list">
+              {negociosAprovados.map((emp) => {
+                const resumo = resumosEmp[emp.id];
+                const servicosDoNegocio = meusServicos.filter(
+                  (s) => s.empreendedorId === emp.id
+                );
+
+                return (
+                  <article key={`rev-emp-${emp.id}`} className="list-card">
+                    <div className="card-top">
+                      <div>
+                        <strong>{emp.nomeNegocio}</strong>
+                        <span className="small-meta" style={{ marginLeft: '0.5rem' }}>
+                          Negócio • {emp.ramoAtuacao}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <RatingPill
+                          resumo={resumo}
+                          onClick={() =>
+                            setAvaliacaoAlvo({
+                              tipo: 'EMPREENDEDOR',
+                              id: emp.id,
+                              titulo: emp.nomeNegocio,
+                              subtitulo: `${emp.ramoAtuacao} • ${emp.localizacao}`,
+                              donoUsuarioId: emp.usuarioId
+                            })
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() =>
+                            setAvaliacaoAlvo({
+                              tipo: 'EMPREENDEDOR',
+                              id: emp.id,
+                              titulo: emp.nomeNegocio,
+                              subtitulo: `${emp.ramoAtuacao} • ${emp.localizacao}`,
+                              donoUsuarioId: emp.usuarioId
+                            })
+                          }
+                        >
+                          Ver comentários
+                        </button>
+                      </div>
+                    </div>
+
+                    {servicosDoNegocio.length > 0 && (
+                      <div className="servicos-mini-list" style={{ marginTop: '0.75rem' }}>
+                        {servicosDoNegocio.map((srv) => (
+                          <div key={`rev-srv-${srv.id}`} className="servico-mini-item">
+                            <div className="servico-mini-info">
+                              <strong>{srv.titulo}</strong>
+                              <span className="small-meta">Serviço • {srv.categoria}</span>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                              <RatingPill
+                                resumo={resumosSrv[srv.id]}
+                                onClick={() =>
+                                  setAvaliacaoAlvo({
+                                    tipo: 'SERVICO',
+                                    id: srv.id,
+                                    titulo: srv.titulo,
+                                    subtitulo: `${srv.nomeNegocio} • ${srv.categoria}`,
+                                    donoUsuarioId: emp.usuarioId
+                                  })
+                                }
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() =>
+                                  setAvaliacaoAlvo({
+                                    tipo: 'SERVICO',
+                                    id: srv.id,
+                                    titulo: srv.titulo,
+                                    subtitulo: `${srv.nomeNegocio} • ${srv.categoria}`,
+                                    donoUsuarioId: emp.usuarioId
+                                  })
+                                }
+                              >
+                                Comentários
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      <AvaliacoesModal
+        alvo={avaliacaoAlvo}
+        onClose={fecharAvaliacoes}
+        onResumoAtualizado={handleResumoAtualizado}
+      />
     </section>
   );
 }
