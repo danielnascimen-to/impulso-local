@@ -13,6 +13,7 @@ public record ServicoResponse(
         String descricao,
         BigDecimal preco,
         String categoria,
+        String imagemUrl,
         Long empreendedorId,
         String nomeEmpreendedor,
         String nomeNegocio,
@@ -23,6 +24,7 @@ public record ServicoResponse(
         TipoAtendimento tipoAtendimento,
         String instagram,
         String sitePortfolio,
+        String imagemEmpreendedor,
         LocalDateTime criadoEm
 ) {
     public static ServicoResponse fromEntity(Servico s) {
@@ -33,6 +35,7 @@ public record ServicoResponse(
                 s.getDescricao(),
                 s.getPreco(),
                 s.getCategoria(),
+                s.getImagemUrl(),
                 e.getId(),
                 e.getNome(),
                 e.getNomeNegocio(),
@@ -43,6 +46,7 @@ public record ServicoResponse(
                 e.getTipoAtendimento(),
                 e.getInstagram(),
                 e.getSitePortfolio(),
+                e.getImagemUrl(),
                 s.getCriadoEm()
         );
     }

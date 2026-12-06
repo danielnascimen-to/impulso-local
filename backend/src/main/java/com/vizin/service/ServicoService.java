@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 public class ServicoService {
@@ -30,6 +31,9 @@ public class ServicoService {
             "id", "titulo", "preco", "categoria", "criadoEm"
     );
     private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "id");
+    private static final Pattern SAFE_DATA_IMAGE_PATTERN = Pattern.compile(
+            "^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$"
+    );
 
     private final ServicoRepository servicoRepository;
     private final EmpreendedorRepository empreendedorRepository;
@@ -189,7 +193,30 @@ public class ServicoService {
         entity.setDescricao(request.descricao().trim());
         entity.setPreco(request.preco());
         entity.setCategoria(request.categoria().trim());
+        entity.setImagemUrl(normalizarImagemUrl(request.imagemUrl()));
         entity.setEmpreendedor(empreendedor);
+    }
+
+    private String normalizarImagemUrl(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        String limpo = valor.trim();
+        if (limpo.startsWith("http://") || limpo.startsWith("https://")) {
+            if (limpo.length() > 1000) {
+                throw new IllegalArgumentException("O link da imagem deve ter no máximo 1000 caracteres.");
+            }
+            return limpo;
+        }
+        if (SAFE_DATA_IMAGE_PATTERN.matcher(limpo).matches()) {
+            if (limpo.length() > 600000) {
+                throw new IllegalArgumentException("A imagem enviada é muito grande. Tente uma foto menor.");
+            }
+            return limpo;
+        }
+        throw new IllegalArgumentException(
+                "Formato de imagem inválido. Envie um arquivo PNG, JPG ou WebP ou informe uma URL http(s)://."
+        );
     }
 
     private String normalizarFiltro(String valor) {

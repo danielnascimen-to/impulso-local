@@ -29,6 +29,8 @@ public record ServicoRequest(
 
         @NotNull(message = "O empreendedor é obrigatório.")
         @Positive(message = "O ID do empreendedor deve ser positivo.")
-        Long empreendedorId
+        Long empreendedorId,
+
+        String imagemUrl
 ) {
 }

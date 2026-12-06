@@ -9,3 +9,6 @@ target/
 *.iml
 .vscode/
 .DS_Store
+
+.env*
+mock_imagens.sql

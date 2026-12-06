@@ -34,6 +34,9 @@ public class Servico {
     @Column(nullable = false, length = 80)
     private String categoria;
 
+    @Column(name = "imagem_url", columnDefinition = "MEDIUMTEXT")
+    private String imagemUrl;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "empreendedor_id", nullable = false)
     private Empreendedor empreendedor;
@@ -89,6 +92,14 @@ public class Servico {
 
     public void setCategoria(String categoria) {
         this.categoria = categoria;
+    }
+
+    public String getImagemUrl() {
+        return imagemUrl;
+    }
+
+    public void setImagemUrl(String imagemUrl) {
+        this.imagemUrl = imagemUrl;
     }
 
     public Empreendedor getEmpreendedor() {
