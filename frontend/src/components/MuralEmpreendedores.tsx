@@ -166,6 +166,15 @@ export function MuralEmpreendedores({
 
   return (
     <section className="section">
+      <div className="mural-intro-banner">
+        <span className="mural-intro-eyebrow">Diretório verificado de Niterói e região</span>
+        <h1>Mural de Empreendedores Locais</h1>
+        <p>
+          Descubra negócios verificados perto de você. Todos os perfis passam por
+          moderação antes da publicação.
+        </p>
+      </div>
+
       <MuralCarousel empreendedores={destaques} onVerServicos={onVerServicos} />
 
       <form

@@ -12,6 +12,7 @@ import com.vizin.model.Servico;
 import com.vizin.repository.EmpreendedorRepository;
 import com.vizin.repository.ServicoRepository;
 import com.vizin.security.ContextoAutenticacao;
+import com.vizin.security.UsuarioPrincipal;
 import com.vizin.util.PageUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -32,15 +33,18 @@ public class ServicoService {
     private final ServicoRepository servicoRepository;
     private final EmpreendedorRepository empreendedorRepository;
     private final ContextoAutenticacao contextoAutenticacao;
+    private final NotificacaoService notificacaoService;
 
     public ServicoService(
             ServicoRepository servicoRepository,
             EmpreendedorRepository empreendedorRepository,
-            ContextoAutenticacao contextoAutenticacao
+            ContextoAutenticacao contextoAutenticacao,
+            NotificacaoService notificacaoService
     ) {
         this.servicoRepository = servicoRepository;
         this.empreendedorRepository = empreendedorRepository;
         this.contextoAutenticacao = contextoAutenticacao;
+        this.notificacaoService = notificacaoService;
     }
 
     @Transactional(readOnly = true)
@@ -90,6 +94,19 @@ public class ServicoService {
         aplicarDados(servico, request, empreendedor);
 
         Servico salvo = servicoRepository.save(servico);
+        boolean isAdmin = contextoAutenticacao.obterUsuarioLogado()
+                .map(UsuarioPrincipal::isAdmin)
+                .orElse(false);
+        if (!isAdmin) {
+            notificacaoService.notificarAdmins(
+                    "ALERTA",
+                    "Novo produto/serviço publicado",
+                    "\"" + salvo.getTitulo() + "\" (" + salvo.getCategoria() + ") adicionado por " + empreendedor.getNomeNegocio() + ".",
+                    "servicos",
+                    null,
+                    salvo.getId()
+            );
+        }
         return ServicoResponse.fromEntity(salvo);
     }
 
@@ -119,7 +136,28 @@ public class ServicoService {
 
         validarPropriedade(servico.getEmpreendedor(), "Você não tem permissão para excluir este serviço.");
 
+        Long donoId = servico.getEmpreendedor().getUsuario() != null
+                ? servico.getEmpreendedor().getUsuario().getId()
+                : null;
+        String tituloRemovido = servico.getTitulo();
+        String nomeNegocio = servico.getEmpreendedor().getNomeNegocio();
+        Long empId = servico.getEmpreendedor().getId();
+
         servicoRepository.delete(servico);
+
+        contextoAutenticacao.obterUsuarioLogado().ifPresent(principal -> {
+            if (principal.isAdmin() && donoId != null && !donoId.equals(principal.getId())) {
+                notificacaoService.notificarUsuario(
+                        donoId,
+                        "ALERTA",
+                        "Produto/serviço removido pela moderação",
+                        "\"" + tituloRemovido + "\" de " + nomeNegocio + " foi removido pela equipe de moderação.",
+                        "meus",
+                        null,
+                        empId
+                );
+            }
+        });
     }
 
     private void validarPropriedade(Empreendedor empreendedor, String mensagemErro) {

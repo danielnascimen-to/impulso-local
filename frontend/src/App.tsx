@@ -9,10 +9,10 @@ import { MuralEmpreendedores } from './components/MuralEmpreendedores';
 import { CatalogoServicos } from './components/CatalogoServicos';
 import { CatalogoCursos } from './components/CatalogoCursos';
 import { MeusNegocios } from './components/MeusNegocios';
-import { PainelModeracao } from './components/PainelModeracao';
+import { PainelModeracao, type ModeracaoNavInicial } from './components/PainelModeracao';
 import { PainelUsuariosAdmin } from './components/PainelUsuariosAdmin';
 import { AuthModal } from './components/AuthModal';
-import { api } from './services/api';
+import { SuporteWidget } from './components/SuporteWidget';
 import type { EmpreendedorFiltro, MuralState, NotificacaoItem } from './types/api';
 import { pathToTab, TAB_TO_PATH, type AppTab } from './utils/routeHelpers';
 
@@ -40,12 +40,14 @@ function AppContent() {
   const { theme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<AppTab>(() => pathToTab(window.location.pathname));
   const [authOpen, setAuthOpen] = useState(false);
+  const [suporteOpen, setSuporteOpen] = useState(false);
   const [empreendedorServicos, setEmpreendedorServicos] = useState<EmpreendedorFiltro | null>(
     null
   );
   const [muralState, setMuralState] = useState<MuralState>(loadInitialMuralState);
   const [origemMural, setOrigemMural] = useState(false);
   const [chatAbrirId, setChatAbrirId] = useState<number | null>(null);
+  const [moderacaoNav, setModeracaoNav] = useState<ModeracaoNavInicial | null>(null);
 
   const {
     notifications,
@@ -112,16 +114,32 @@ function AppContent() {
   function handleAbrirNotificacao(notif: NotificacaoItem) {
     marcarNotificacaoComoLida(notif);
     dismissToast();
-    if (notif?.acao?.empreendedorId) {
-      setChatAbrirId(notif.acao.empreendedorId);
+
+    const acao = notif?.acao;
+    if (!acao) return;
+
+    if (acao.tab === 'moderacao') {
+      setModeracaoNav({
+        secao: acao.secao || 'empreendedores',
+        statusFiltro: acao.abrirChat ? '' : acao.statusFiltro,
+        chatEmpreendedorId: acao.abrirChat ? acao.empreendedorId ?? null : null
+      });
+    } else if (acao.abrirChat && acao.empreendedorId) {
+      setChatAbrirId(acao.empreendedorId);
     }
-    if (notif?.acao?.tab) {
-      navigate(notif.acao.tab as AppTab);
+
+    if (acao.tab) {
+      navigate(acao.tab as AppTab);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }
 
   const consumeChatInicial = useCallback(() => {
     setChatAbrirId(null);
+  }, []);
+
+  const consumeModeracaoNav = useCallback(() => {
+    setModeracaoNav(null);
   }, []);
 
   const precisaLogin =
@@ -208,8 +226,8 @@ function AppContent() {
               <PainelModeracao
                 unreadMap={unreadMap}
                 onMarcarLida={marcarChatComoLido}
-                chatInicialId={chatAbrirId}
-                onConsumeChatInicial={consumeChatInicial}
+                navInicial={moderacaoNav}
+                onConsumeNavInicial={consumeModeracaoNav}
               />
             )}
             {activeTab === 'usuarios' && isAdmin && <PainelUsuariosAdmin />}
@@ -218,12 +236,51 @@ function AppContent() {
       </main>
 
       <footer className="footer">
-        <div className="container footer-inner">
-          <div className="footer-brand">
-            <BrandLogo size={24} />
-            <span className="footer-tagline">O melhor do seu bairro, a um toque.</span>
+        <div className="container footer-grid">
+          <div className="footer-col-brand">
+            <BrandLogo size={26} />
+            <p className="footer-desc">
+              O melhor do seu bairro, a um toque. Conectamos empreendedores locais verificados,
+              produtos, serviços e capacitação gratuita em Niterói e região.
+            </p>
           </div>
-          <span className="api-hint">API: {api.baseUrl}</span>
+
+          <div className="footer-col">
+            <strong>Navegação</strong>
+            <button type="button" className="footer-link" onClick={() => navigate('mural')}>
+              Mural de Empreendedores
+            </button>
+            <button type="button" className="footer-link" onClick={() => navigate('servicos')}>
+              Catálogo de Serviços
+            </button>
+            <button type="button" className="footer-link" onClick={() => navigate('cursos')}>
+              Cursos Gratuitos
+            </button>
+          </div>
+
+          <div className="footer-col">
+            <strong>Empreendedores & Ajuda</strong>
+            <button
+              type="button"
+              className="footer-link"
+              onClick={() => (isAuthenticated ? navigate('meus') : setAuthOpen(true))}
+            >
+              {isAuthenticated ? 'Meus Negócios' : 'Cadastrar meu negócio'}
+            </button>
+            <button
+              type="button"
+              className="footer-link"
+              onClick={() => setSuporteOpen(true)}
+            >
+              Central de Ajuda e Suporte
+            </button>
+            <span className="footer-meta-text">Perfis verificados por moderação</span>
+          </div>
+        </div>
+
+        <div className="container footer-bottom">
+          <span>© {new Date().getFullYear()} Vizin. Todos os direitos reservados.</span>
+          <span>Feito para fortalecer a economia local • Niterói, RJ</span>
         </div>
       </footer>
 
@@ -250,11 +307,17 @@ function AppContent() {
               className="btn btn-primary btn-sm"
               onClick={() => handleAbrirNotificacao(toast)}
             >
-              Abrir conversa
+              {toast.tipo === 'MENSAGEM' ? 'Abrir conversa' : 'Ver detalhes'}
             </button>
           )}
         </div>
       )}
+
+      <SuporteWidget
+        open={suporteOpen}
+        onToggle={() => setSuporteOpen((prev) => !prev)}
+        onClose={() => setSuporteOpen(false)}
+      />
 
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
     </div>

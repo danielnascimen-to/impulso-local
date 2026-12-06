@@ -22,7 +22,27 @@ import {
   TIPO_ATENDIMENTO_OPTIONS
 } from '../utils/contactHelpers';
 import { compressImageFile, sanitizeImageUrl } from '../utils/imageHelpers';
+import { mergeUnique } from '../utils/filterHelpers';
+import { AutocompleteInput } from './AutocompleteInput';
 import { ChatModeracao } from './ChatModeracao';
+
+const RAMOS_ATUACAO_SUGERIDOS = [
+  'Gastronomia Artesanal',
+  'Alimentação e Confeitaria',
+  'Moda e Costura',
+  'Manutenção de Eletrônicos',
+  'Tecnologia e Informática',
+  'Beleza e Estética',
+  'Barbearia e Salão',
+  'Artesanato e Decoração',
+  'Serviços Gerais e Reparos',
+  'Aulas Particulares e Reforço',
+  'Saúde e Bem-estar',
+  'Pet Shop e Cuidados Animais',
+  'Eventos e Fotografia',
+  'Consultoria e Finanças',
+  'Comércio de Bairro'
+];
 import { GerenciarServicosNegocio } from './GerenciarServicosNegocio';
 import { Pagination } from './Pagination';
 
@@ -171,6 +191,10 @@ export function MeusNegocios({
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!form.ramoAtuacao.trim()) {
+      setErro('Selecione ou informe o ramo de atuação do seu negócio.');
+      return;
+    }
     setSaving(true);
     setErro('');
     setCamposErro(null);
@@ -365,11 +389,15 @@ export function MeusNegocios({
             </label>
             <label>
               Ramo de atuação
-              <input
-                required
+              <AutocompleteInput
+                ariaLabel="Ramo de atuação do negócio"
+                placeholder="Clique para ver opções ou digite o ramo..."
                 value={form.ramoAtuacao}
-                onChange={(e) => setForm({ ...form, ramoAtuacao: e.target.value })}
-                placeholder="Ex: Gastronomia Artesanal"
+                options={mergeUnique(
+                  dados.content.map((e) => e.ramoAtuacao),
+                  RAMOS_ATUACAO_SUGERIDOS
+                )}
+                onChange={(val) => setForm((prev) => ({ ...prev, ramoAtuacao: val }))}
               />
             </label>
             <label>

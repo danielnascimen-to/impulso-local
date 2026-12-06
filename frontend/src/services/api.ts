@@ -2,6 +2,9 @@ import type {
   AuthResponse,
   Curso,
   DenunciaServico,
+  NotificacaoBackend,
+  SuporteMensagem,
+  SuportePayload,
   Empreendedor,
   EmpreendedorPayload,
   MensagemModeracao,
@@ -188,6 +191,22 @@ export const api = {
     }),
   atualizarStatusDenunciaAdmin: (id: number, status: string) =>
     request<DenunciaServico>(`/api/admin/denuncias-servicos/${id}/status`, {
+      method: 'PATCH',
+      body: { status },
+      auth: true
+    }),
+  listarNotificacoes: () =>
+    request<NotificacaoBackend[]>('/api/notificacoes', { auth: true }),
+  marcarNotificacaoLida: (id: number) =>
+    request<void>(`/api/notificacoes/${id}/lida`, { method: 'PATCH', auth: true }),
+  marcarTodasNotificacoesLidas: () =>
+    request<void>('/api/notificacoes/marcar-todas-lidas', { method: 'PATCH', auth: true }),
+  enviarSuporte: (payload: SuportePayload) =>
+    request<SuporteMensagem>('/api/suporte', { method: 'POST', body: payload, auth: true }),
+  listarSuporteAdmin: (status?: string) =>
+    request<SuporteMensagem[]>(`/api/admin/suporte${buildQuery({ status })}`, { auth: true }),
+  atualizarStatusSuporteAdmin: (id: number, status: string) =>
+    request<SuporteMensagem>(`/api/admin/suporte/${id}/status`, {
       method: 'PATCH',
       body: { status },
       auth: true

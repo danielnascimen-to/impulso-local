@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, getErrorMessage } from '../services/api';
 import type {
   DenunciaServico,
@@ -6,7 +6,8 @@ import type {
   NotificacaoItem,
   PaginaResponse,
   Servico,
-  StatusModeracao
+  StatusModeracao,
+  SuporteMensagem
 } from '../types/api';
 import {
   buildInstagramLink,
@@ -24,11 +25,17 @@ const STATUS_TABS: Array<{ value: StatusModeracao | ''; label: string }> = [
   { value: '', label: 'Todos' }
 ];
 
+export interface ModeracaoNavInicial {
+  secao?: 'empreendedores' | 'denuncias' | 'suporte';
+  statusFiltro?: StatusModeracao | '';
+  chatEmpreendedorId?: number | null;
+}
+
 interface PainelModeracaoProps {
   unreadMap?: Record<number, NotificacaoItem>;
   onMarcarLida?: (empreendedorId: number, ultimaMensagemId: number) => void;
-  chatInicialId?: number | null;
-  onConsumeChatInicial?: () => void;
+  navInicial?: ModeracaoNavInicial | null;
+  onConsumeNavInicial?: () => void;
 }
 
 function formatarPreco(valor?: number): string {
@@ -38,14 +45,35 @@ function formatarPreco(valor?: number): string {
   }).format(Number(valor || 0));
 }
 
+function formatarDataHora(iso?: string): string {
+  if (!iso) return '';
+  try {
+    return new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    }).format(new Date(iso));
+  } catch {
+    return '';
+  }
+}
+
 export function PainelModeracao({
   unreadMap = {},
   onMarcarLida,
-  chatInicialId,
-  onConsumeChatInicial
+  navInicial,
+  onConsumeNavInicial
 }: PainelModeracaoProps) {
-  const [secao, setSecao] = useState<'empreendedores' | 'denuncias'>('empreendedores');
-  const [statusFiltro, setStatusFiltro] = useState<StatusModeracao | ''>('PENDENTE');
+  const [secao, setSecao] = useState<'empreendedores' | 'denuncias' | 'suporte'>(
+    () => navInicial?.secao || 'empreendedores'
+  );
+  const [statusFiltro, setStatusFiltro] = useState<StatusModeracao | ''>(() => {
+    if (navInicial?.chatEmpreendedorId) return '';
+    if (navInicial?.statusFiltro !== undefined) return navInicial.statusFiltro;
+    return 'PENDENTE';
+  });
   const [busca, setBusca] = useState('');
   const [buscaAplicada, setBuscaAplicada] = useState('');
   const [page, setPage] = useState(0);
@@ -60,7 +88,9 @@ export function PainelModeracao({
   const [feedback, setFeedback] = useState('');
   const [motivos, setMotivos] = useState<Record<number, string>>({});
   const [rejeitandoId, setRejeitandoId] = useState<number | null>(null);
-  const [chatAbertoId, setChatAbertoId] = useState<number | null>(null);
+  const [chatAbertoId, setChatAbertoId] = useState<number | null>(
+    () => navInicial?.chatEmpreendedorId ?? null
+  );
   const [servicosAbertoId, setServicosAbertoId] = useState<number | null>(null);
   const [servicosPorEmp, setServicosPorEmp] = useState<Record<number, Servico[]>>({});
   const [carregandoServicosId, setCarregandoServicosId] = useState<number | null>(null);
@@ -69,7 +99,13 @@ export function PainelModeracao({
   const [denuncias, setDenuncias] = useState<DenunciaServico[]>([]);
   const [loadingDenuncias, setLoadingDenuncias] = useState(false);
 
+  const [suporteLista, setSuporteLista] = useState<SuporteMensagem[]>([]);
+  const [loadingSuporte, setLoadingSuporte] = useState(false);
+
+  const carregarReqIdRef = useRef(0);
+
   const carregar = useCallback(async () => {
+    const reqId = ++carregarReqIdRef.current;
     setLoading(true);
     setErro('');
     try {
@@ -77,13 +113,17 @@ export function PainelModeracao({
         status: statusFiltro,
         busca: buscaAplicada,
         page,
-        size: 12
+        size: 24
       });
+      if (reqId !== carregarReqIdRef.current) return;
       setDados(res);
     } catch (err) {
+      if (reqId !== carregarReqIdRef.current) return;
       setErro(getErrorMessage(err));
     } finally {
-      setLoading(false);
+      if (reqId === carregarReqIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [statusFiltro, buscaAplicada, page]);
 
@@ -99,22 +139,61 @@ export function PainelModeracao({
     }
   }, []);
 
+  const carregarSuporte = useCallback(async () => {
+    setLoadingSuporte(true);
+    try {
+      const lista = await api.listarSuporteAdmin('ABERTA');
+      setSuporteLista(Array.isArray(lista) ? lista : []);
+    } catch (err) {
+      setErro(getErrorMessage(err));
+    } finally {
+      setLoadingSuporte(false);
+    }
+  }, []);
+
   useEffect(() => {
     carregar();
   }, [carregar]);
 
   useEffect(() => {
     carregarDenuncias();
-  }, [carregarDenuncias]);
+    carregarSuporte();
+  }, [carregarDenuncias, carregarSuporte]);
 
   useEffect(() => {
-    if (chatInicialId) {
+    if (!navInicial) return;
+
+    if (navInicial.secao) {
+      setSecao(navInicial.secao);
+    }
+    if (navInicial.chatEmpreendedorId) {
       setSecao('empreendedores');
       setStatusFiltro('');
-      setChatAbertoId(chatInicialId);
-      onConsumeChatInicial?.();
+      setBusca('');
+      setBuscaAplicada('');
+      setPage(0);
+      setChatAbertoId(navInicial.chatEmpreendedorId);
+    } else if (navInicial.statusFiltro !== undefined) {
+      setStatusFiltro(navInicial.statusFiltro);
+      setPage(0);
     }
-  }, [chatInicialId, onConsumeChatInicial]);
+
+    if (navInicial.secao === 'denuncias') {
+      carregarDenuncias();
+    } else if (navInicial.secao === 'suporte') {
+      carregarSuporte();
+    }
+
+    onConsumeNavInicial?.();
+  }, [navInicial, onConsumeNavInicial, carregarDenuncias, carregarSuporte]);
+
+  useEffect(() => {
+    if (!chatAbertoId || loading) return;
+    const el = document.getElementById(`mod-emp-${chatAbertoId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [chatAbertoId, loading, dados.content]);
 
   async function toggleServicosEmpreendedor(empId: number) {
     if (servicosAbertoId === empId) {
@@ -172,13 +251,30 @@ export function PainelModeracao({
     }
   }
 
+  async function atualizarSuporte(item: SuporteMensagem, status: 'RESPONDIDA' | 'ARQUIVADA') {
+    setProcessandoId(item.id);
+    setErro('');
+    setFeedback('');
+    try {
+      await api.atualizarStatusSuporteAdmin(item.id, status);
+      setFeedback(
+        `Ticket #${item.id} (${item.assunto}) marcado como ${status.toLowerCase()}.`
+      );
+      await carregarSuporte();
+    } catch (err) {
+      setErro(getErrorMessage(err));
+    } finally {
+      setProcessandoId(null);
+    }
+  }
+
   async function aprovar(emp: Empreendedor) {
     setProcessandoId(emp.id);
     setErro('');
     setFeedback('');
     try {
       await api.moderarEmpreendedor(emp.id, { status: 'APROVADO' });
-      setFeedback(`"${emp.nomeNegocio}" foi aprovado e já aparece no mural público.`);
+      setFeedback(`"${emp.nomeNegocio}" foi aprovado e o empreendedor foi notificado.`);
       await carregar();
     } catch (err) {
       setErro(getErrorMessage(err));
@@ -204,7 +300,7 @@ export function PainelModeracao({
       });
       setRejeitandoId(null);
       setMotivos((prev) => ({ ...prev, [emp.id]: '' }));
-      setFeedback(`"${emp.nomeNegocio}" foi rejeitado com justificativa registrada.`);
+      setFeedback(`"${emp.nomeNegocio}" foi rejeitado e o empreendedor foi notificado.`);
       await carregar();
     } catch (err) {
       setErro(getErrorMessage(err));
@@ -219,7 +315,7 @@ export function PainelModeracao({
         <div>
           <h1>Painel de Moderação (Admin)</h1>
           <p>
-            Revise cadastros, gerencie produtos/serviços publicados e analise denúncias da comunidade.
+            Revise cadastros, gerencie produtos/serviços, analise denúncias e responda o suporte.
           </p>
         </div>
       </div>
@@ -243,12 +339,76 @@ export function PainelModeracao({
           Denúncias de Serviços
           {denuncias.length > 0 && <span className="notif-badge">{denuncias.length}</span>}
         </button>
+        <button
+          type="button"
+          className={secao === 'suporte' ? 'chip active' : 'chip'}
+          onClick={() => {
+            setSecao('suporte');
+            carregarSuporte();
+          }}
+        >
+          Suporte / Dúvidas
+          {suporteLista.length > 0 && <span className="notif-badge">{suporteLista.length}</span>}
+        </button>
       </div>
 
       {feedback && <div className="alert alert-success">{feedback}</div>}
       {erro && <div className="alert alert-error">{erro}</div>}
 
-      {secao === 'denuncias' ? (
+      {secao === 'suporte' ? (
+        loadingSuporte ? (
+          <div className="state-box">Carregando mensagens do suporte...</div>
+        ) : suporteLista.length === 0 ? (
+          <div className="state-box">Nenhuma dúvida pendente no suporte.</div>
+        ) : (
+          <div className="stack-list">
+            {suporteLista.map((item) => (
+              <article key={item.id} className="moderation-card">
+                <div className="moderation-info">
+                  <div className="card-top">
+                    <h3>
+                      #{item.id} — {item.assunto}
+                    </h3>
+                    <span className="badge badge-pending">{item.status}</span>
+                  </div>
+                  <p className="card-subtitle">
+                    De: <strong>{item.nome}</strong> • {item.email} •{' '}
+                    {formatarDataHora(item.criadoEm)}
+                  </p>
+                  <p className="servico-mini-desc" style={{ marginTop: '0.5rem' }}>
+                    {item.mensagem}
+                  </p>
+                </div>
+
+                <div className="moderation-actions">
+                  <a
+                    href={`mailto:${item.email}?subject=${encodeURIComponent(`Suporte Vizin — Re: ${item.assunto}`)}`}
+                    className="btn btn-secondary"
+                  >
+                    Responder por e-mail
+                  </a>
+                  <button
+                    type="button"
+                    className="btn btn-approve"
+                    disabled={processandoId === item.id}
+                    onClick={() => atualizarSuporte(item, 'RESPONDIDA')}
+                  >
+                    Concluir
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={processandoId === item.id}
+                    onClick={() => atualizarSuporte(item, 'ARQUIVADA')}
+                  >
+                    Arquivar
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )
+      ) : secao === 'denuncias' ? (
         loadingDenuncias ? (
           <div className="state-box">Carregando denúncias abertas...</div>
         ) : denuncias.length === 0 ? (
@@ -352,7 +512,11 @@ export function PainelModeracao({
                   const servicosDoEmp = servicosPorEmp[emp.id] || [];
 
                   return (
-                    <article key={emp.id} className="moderation-card">
+                    <article
+                      key={emp.id}
+                      id={`mod-emp-${emp.id}`}
+                      className="moderation-card"
+                    >
                       <div className="moderation-info">
                         {imgUrl && (
                           <div className="moderation-thumb-wrap">

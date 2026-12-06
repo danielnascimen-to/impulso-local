@@ -29,18 +29,7 @@ export function MuralCarousel({ empreendedores, onVerServicos }: MuralCarouselPr
   }, [slides.length, pausado]);
 
   if (slides.length === 0) {
-    return (
-      <div className="hero-banner">
-        <div>
-          <span className="hero-eyebrow">Diretório verificado de Niterói e região</span>
-          <h1>Mural de Empreendedores Locais</h1>
-          <p>
-            Descubra negócios verificados perto de você. Todos os perfis passam por
-            moderação antes da publicação.
-          </p>
-        </div>
-      </div>
-    );
+    return null;
   }
 
   const atual = slides[index] || slides[0];
@@ -69,7 +58,7 @@ export function MuralCarousel({ empreendedores, onVerServicos }: MuralCarouselPr
             {formatTipoAtendimento(atual.tipoAtendimento)}
           </span>
         </div>
-        <h1 className="carousel-title">{atual.nomeNegocio}</h1>
+        <h2 className="carousel-title">{atual.nomeNegocio}</h2>
         <p className="carousel-meta">
           Por <strong>{atual.nome}</strong> • {atual.localizacao}
         </p>

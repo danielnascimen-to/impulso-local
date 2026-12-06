@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../services/api';
-import type { MensagemResumo, NotificacaoItem, UsuarioMe } from '../types/api';
+import type {
+  MensagemResumo,
+  NotificacaoBackend,
+  NotificacaoItem,
+  UsuarioMe
+} from '../types/api';
 
 type SeenMap = Record<number, number>;
 
@@ -8,15 +13,6 @@ interface UseNotificationsParams {
   isAuthenticated: boolean;
   isAdmin: boolean;
   user: UsuarioMe | null;
-}
-
-interface NovaNotificacaoInput {
-  tipo?: NotificacaoItem['tipo'];
-  titulo: string;
-  autor?: string;
-  descricao: string;
-  acao?: NotificacaoItem['acao'];
-  exibirToast?: boolean;
 }
 
 function readSeenMap(storageKey: string | null): SeenMap {
@@ -38,6 +34,26 @@ function saveSeenMap(storageKey: string | null, map: SeenMap): void {
   }
 }
 
+function mapBackendNotif(n: NotificacaoBackend): NotificacaoItem {
+  const isNovoNegocio = n.targetTab === 'moderacao' && n.targetSecao === 'empreendedores';
+  return {
+    id: `sys-${n.id}`,
+    backendId: n.id,
+    tipo: n.tipo || 'SISTEMA',
+    titulo: n.titulo,
+    descricao: n.descricao,
+    criadoEm: n.criadoEm,
+    lida: Boolean(n.lida),
+    acao: n.targetTab
+      ? {
+          tab: n.targetTab,
+          secao: n.targetSecao || undefined,
+          statusFiltro: isNovoNegocio ? 'PENDENTE' : undefined
+        }
+      : null
+  };
+}
+
 export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotificationsParams) {
   const userKey = user?.id ?? user?.email ?? user?.nome ?? null;
   const storageKey = userKey
@@ -45,11 +61,12 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
     : null;
 
   const [chatNotifications, setChatNotifications] = useState<NotificacaoItem[]>([]);
-  const [localNotifications, setLocalNotifications] = useState<NotificacaoItem[]>([]);
+  const [systemNotifications, setSystemNotifications] = useState<NotificacaoItem[]>([]);
   const [toast, setToast] = useState<NotificacaoItem | null>(null);
 
   const initializedRef = useRef<boolean>(false);
-  const knownIdsRef = useRef<SeenMap>({});
+  const knownChatIdsRef = useRef<SeenMap>({});
+  const knownSysIdsRef = useRef<Set<number>>(new Set());
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const dismissToast = useCallback(() => {
@@ -71,33 +88,6 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
     }, 8000);
   }, []);
 
-  const adicionarNotificacao = useCallback(
-    ({
-      tipo = 'ALERTA',
-      titulo,
-      autor = 'Sistema',
-      descricao,
-      acao = null,
-      exibirToast = true
-    }: NovaNotificacaoInput) => {
-      const nova: NotificacaoItem = {
-        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        tipo,
-        titulo,
-        autor,
-        descricao,
-        criadoEm: new Date().toISOString(),
-        lida: false,
-        acao
-      };
-      setLocalNotifications((prev) => [nova, ...prev].slice(0, 30));
-      if (exibirToast) {
-        showToast(nova);
-      }
-    },
-    [showToast]
-  );
-
   const marcarChatComoLido = useCallback(
     (empreendedorId: number, ultimaMensagemId: number) => {
       if (!storageKey || !empreendedorId || !ultimaMensagemId) return;
@@ -109,8 +99,8 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
         saveSeenMap(storageKey, atual);
       }
 
-      knownIdsRef.current[empreendedorId] = Math.max(
-        Number(knownIdsRef.current[empreendedorId] || 0),
+      knownChatIdsRef.current[empreendedorId] = Math.max(
+        Number(knownChatIdsRef.current[empreendedorId] || 0),
         ultimaMensagemId
       );
 
@@ -133,9 +123,12 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
         marcarChatComoLido(notif.empreendedorId, notif.ultimaMensagemId);
         return;
       }
-      setLocalNotifications((prev) =>
-        prev.map((n) => (n.id === notif.id ? { ...n, lida: true } : n))
-      );
+      if (notif.backendId) {
+        setSystemNotifications((prev) =>
+          prev.map((n) => (n.id === notif.id ? { ...n, lida: true } : n))
+        );
+        api.marcarNotificacaoLida(notif.backendId).catch(() => {});
+      }
     },
     [marcarChatComoLido]
   );
@@ -149,98 +142,125 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
             Number(atual[n.empreendedorId] || 0),
             n.ultimaMensagemId
           );
-          knownIdsRef.current[n.empreendedorId] = atual[n.empreendedorId];
+          knownChatIdsRef.current[n.empreendedorId] = atual[n.empreendedorId];
         }
       }
       saveSeenMap(storageKey, atual);
     }
 
     setChatNotifications((prev) => prev.map((n) => ({ ...n, lida: true })));
-    setLocalNotifications((prev) => prev.map((n) => ({ ...n, lida: true })));
+    setSystemNotifications((prev) => prev.map((n) => ({ ...n, lida: true })));
+    api.marcarTodasNotificacoesLidas().catch(() => {});
     dismissToast();
   }, [storageKey, chatNotifications, dismissToast]);
 
-  const verificarResumo = useCallback(async () => {
+  const verificarNotificacoes = useCallback(async () => {
     if (!isAuthenticated || !storageKey) return;
 
     try {
-      const lista: MensagemResumo[] = await api.listarResumoMensagens();
-      if (!Array.isArray(lista)) return;
+      const [resumoRes, sistemaRes] = await Promise.allSettled([
+        api.listarResumoMensagens(),
+        api.listarNotificacoes()
+      ]);
 
-      const seenMap = readSeenMap(storageKey);
-      const proximas: NotificacaoItem[] = [];
       let novaParaToast: NotificacaoItem | null = null;
 
-      for (const item of lista) {
-        const veioDoOutroLado = isAdmin
-          ? !item.ultimoAutorAdmin
-          : Boolean(item.ultimoAutorAdmin);
+      if (resumoRes.status === 'fulfilled' && Array.isArray(resumoRes.value)) {
+        const lista: MensagemResumo[] = resumoRes.value;
+        const seenMap = readSeenMap(storageKey);
+        const proximasChat: NotificacaoItem[] = [];
 
-        if (!veioDoOutroLado) continue;
+        for (const item of lista) {
+          const veioDoOutroLado = isAdmin
+            ? !item.ultimoAutorAdmin
+            : Boolean(item.ultimoAutorAdmin);
 
-        const seenId = Number(seenMap[item.empreendedorId] || 0);
-        const prevKnownId = Number(knownIdsRef.current[item.empreendedorId] || 0);
-        const lida = item.ultimaMensagemId <= seenId;
+          if (!veioDoOutroLado) continue;
 
-        const notif: NotificacaoItem = {
-          id: `msg-${item.empreendedorId}-${item.ultimaMensagemId}`,
-          tipo: 'MENSAGEM',
-          empreendedorId: item.empreendedorId,
-          ultimaMensagemId: item.ultimaMensagemId,
-          titulo: `Nova mensagem • ${item.nomeNegocio}`,
-          autor: item.ultimoAutorNome,
-          descricao: item.previaConteudo,
-          criadoEm: item.criadoEm,
-          lida,
-          acao: {
-            tab: isAdmin ? 'moderacao' : 'meus',
-            empreendedorId: item.empreendedorId
+          const seenId = Number(seenMap[item.empreendedorId] || 0);
+          const prevKnownId = Number(knownChatIdsRef.current[item.empreendedorId] || 0);
+          const lida = item.ultimaMensagemId <= seenId;
+
+          const notif: NotificacaoItem = {
+            id: `msg-${item.empreendedorId}-${item.ultimaMensagemId}`,
+            tipo: 'MENSAGEM',
+            empreendedorId: item.empreendedorId,
+            ultimaMensagemId: item.ultimaMensagemId,
+            titulo: `Nova mensagem • ${item.nomeNegocio}`,
+            autor: item.ultimoAutorNome,
+            descricao: item.previaConteudo,
+            criadoEm: item.criadoEm,
+            lida,
+            acao: {
+              tab: isAdmin ? 'moderacao' : 'meus',
+              secao: isAdmin ? 'empreendedores' : undefined,
+              empreendedorId: item.empreendedorId,
+              abrirChat: true,
+              statusFiltro: ''
+            }
+          };
+
+          proximasChat.push(notif);
+
+          if (!lida && initializedRef.current && item.ultimaMensagemId > prevKnownId) {
+            novaParaToast = notif;
           }
-        };
 
-        proximas.push(notif);
-
-        if (!lida && initializedRef.current && item.ultimaMensagemId > prevKnownId) {
-          novaParaToast = notif;
+          if (item.ultimaMensagemId > prevKnownId) {
+            knownChatIdsRef.current[item.empreendedorId] = item.ultimaMensagemId;
+          }
         }
 
-        if (item.ultimaMensagemId > prevKnownId) {
-          knownIdsRef.current[item.empreendedorId] = item.ultimaMensagemId;
+        setChatNotifications(proximasChat);
+      }
+
+      if (sistemaRes.status === 'fulfilled' && Array.isArray(sistemaRes.value)) {
+        const mapped = sistemaRes.value.map(mapBackendNotif);
+
+        for (const n of mapped) {
+          if (n.backendId) {
+            if (!n.lida && initializedRef.current && !knownSysIdsRef.current.has(n.backendId)) {
+              novaParaToast = n;
+            }
+            knownSysIdsRef.current.add(n.backendId);
+          }
         }
+
+        setSystemNotifications(mapped);
       }
 
       initializedRef.current = true;
-      setChatNotifications(proximas);
 
       if (novaParaToast) {
         showToast(novaParaToast);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.warn('[Notificações] Falha ao consultar resumo de mensagens:', msg);
+      console.warn('[Notificações] Falha ao atualizar alertas:', msg);
     }
   }, [isAuthenticated, isAdmin, storageKey, showToast]);
 
   useEffect(() => {
     initializedRef.current = false;
-    knownIdsRef.current = {};
+    knownChatIdsRef.current = {};
+    knownSysIdsRef.current = new Set();
     setChatNotifications([]);
-    setLocalNotifications([]);
+    setSystemNotifications([]);
     dismissToast();
 
     if (!isAuthenticated || !storageKey) return;
 
-    verificarResumo();
+    verificarNotificacoes();
 
     const interval = setInterval(() => {
       if (!document.hidden) {
-        verificarResumo();
+        verificarNotificacoes();
       }
     }, 6000);
 
     function handleFocusOrVisibility() {
       if (!document.hidden) {
-        verificarResumo();
+        verificarNotificacoes();
       }
     }
 
@@ -251,13 +271,13 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
       document.removeEventListener('visibilitychange', handleFocusOrVisibility);
       window.removeEventListener('focus', handleFocusOrVisibility);
     };
-  }, [isAuthenticated, storageKey, verificarResumo, dismissToast]);
+  }, [isAuthenticated, storageKey, verificarNotificacoes, dismissToast]);
 
   const notifications = useMemo(() => {
-    return [...localNotifications, ...chatNotifications].sort(
+    return [...systemNotifications, ...chatNotifications].sort(
       (a, b) => new Date(b.criadoEm || 0).getTime() - new Date(a.criadoEm || 0).getTime()
     );
-  }, [localNotifications, chatNotifications]);
+  }, [systemNotifications, chatNotifications]);
 
   const unreadMap = useMemo(() => {
     const map: Record<number, NotificacaoItem> = {};
@@ -282,7 +302,6 @@ export function useNotifications({ isAuthenticated, isAdmin, user }: UseNotifica
     dismissToast,
     marcarChatComoLido,
     marcarNotificacaoComoLida,
-    marcarTodasComoLidas,
-    adicionarNotificacao
+    marcarTodasComoLidas
   };
 }

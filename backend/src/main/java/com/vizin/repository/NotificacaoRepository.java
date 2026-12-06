@@ -1,0 +1,35 @@
+package com.vizin.repository;
+
+import com.vizin.model.Notificacao;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+
+public interface NotificacaoRepository extends JpaRepository<Notificacao, Long> {
+
+    @Query("""
+            SELECT n FROM Notificacao n
+            WHERE n.usuarioId = :usuarioId
+            ORDER BY n.criadoEm DESC, n.id DESC
+            """)
+    List<Notificacao> listarDoUsuario(@Param("usuarioId") Long usuarioId, Pageable pageable);
+
+    @Query("""
+            SELECT n FROM Notificacao n
+            WHERE n.paraAdmin = true OR n.usuarioId = :usuarioId
+            ORDER BY n.criadoEm DESC, n.id DESC
+            """)
+    List<Notificacao> listarParaAdmin(@Param("usuarioId") Long usuarioId, Pageable pageable);
+
+    @Modifying
+    @Query("UPDATE Notificacao n SET n.lida = true WHERE n.lida = false AND n.usuarioId = :usuarioId")
+    int marcarTodasUsuarioComoLidas(@Param("usuarioId") Long usuarioId);
+
+    @Modifying
+    @Query("UPDATE Notificacao n SET n.lida = true WHERE n.lida = false AND (n.paraAdmin = true OR n.usuarioId = :usuarioId)")
+    int marcarTodasAdminComoLidas(@Param("usuarioId") Long usuarioId);
+}

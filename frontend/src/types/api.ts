@@ -116,20 +116,56 @@ export interface MensagemResumo {
   criadoEm: string;
 }
 
+export interface NotificacaoAcao {
+  tab?: string;
+  empreendedorId?: number;
+  secao?: 'empreendedores' | 'denuncias' | 'suporte';
+  abrirChat?: boolean;
+  statusFiltro?: StatusModeracao | '';
+}
+
 export interface NotificacaoItem {
   id: string;
+  backendId?: number;
   tipo: 'MENSAGEM' | 'ALERTA' | 'STATUS' | 'SISTEMA';
-  empreendedorId?: number;
-  ultimaMensagemId?: number;
   titulo: string;
   autor?: string;
   descricao: string;
-  criadoEm: string;
+  criadoEm?: string;
   lida: boolean;
-  acao?: {
-    tab?: string;
-    empreendedorId?: number;
-  } | null;
+  empreendedorId?: number;
+  ultimaMensagemId?: number;
+  acao?: NotificacaoAcao | null;
+}
+
+export interface NotificacaoBackend {
+  id: number;
+  tipo: 'MENSAGEM' | 'ALERTA' | 'STATUS' | 'SISTEMA';
+  titulo: string;
+  descricao: string;
+  targetTab: string | null;
+  targetSecao: 'empreendedores' | 'denuncias' | 'suporte' | null;
+  referenciaId: number | null;
+  lida: boolean;
+  criadoEm: string;
+}
+
+export interface SuportePayload {
+  nome: string;
+  email: string;
+  assunto: string;
+  mensagem: string;
+}
+
+export interface SuporteMensagem {
+  id: number;
+  usuarioId: number | null;
+  nome: string;
+  email: string;
+  assunto: string;
+  mensagem: string;
+  status: string;
+  criadoEm: string;
 }
 
 export interface AuthResponse {

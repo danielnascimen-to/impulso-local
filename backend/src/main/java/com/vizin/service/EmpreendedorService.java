@@ -41,15 +41,18 @@ public class EmpreendedorService {
     private final EmpreendedorRepository repository;
     private final UsuarioRepository usuarioRepository;
     private final ContextoAutenticacao contextoAutenticacao;
+    private final NotificacaoService notificacaoService;
 
     public EmpreendedorService(
             EmpreendedorRepository repository,
             UsuarioRepository usuarioRepository,
-            ContextoAutenticacao contextoAutenticacao
+            ContextoAutenticacao contextoAutenticacao,
+            NotificacaoService notificacaoService
     ) {
         this.repository = repository;
         this.usuarioRepository = usuarioRepository;
         this.contextoAutenticacao = contextoAutenticacao;
+        this.notificacaoService = notificacaoService;
     }
 
     @Transactional(readOnly = true)
@@ -135,6 +138,16 @@ public class EmpreendedorService {
         empreendedor.setMotivoRejeicao(null);
 
         Empreendedor salvo = repository.save(empreendedor);
+        if (!principal.isAdmin()) {
+            notificacaoService.notificarAdmins(
+                    "ALERTA",
+                    "Novo negócio aguardando moderação",
+                    "\"" + salvo.getNomeNegocio() + "\" (" + salvo.getRamoAtuacao() + ") enviado por " + salvo.getNome() + ".",
+                    "moderacao",
+                    "empreendedores",
+                    salvo.getId()
+            );
+        }
         return EmpreendedorResponse.fromEntity(salvo, true);
     }
 
@@ -162,6 +175,16 @@ public class EmpreendedorService {
         }
 
         Empreendedor atualizado = repository.save(empreendedor);
+        if (!isAdmin) {
+            notificacaoService.notificarAdmins(
+                    "ALERTA",
+                    "Negócio atualizado para revisão",
+                    "\"" + atualizado.getNomeNegocio() + "\" foi editado por " + atualizado.getNome() + " e aguarda aprovação.",
+                    "moderacao",
+                    "empreendedores",
+                    atualizado.getId()
+            );
+        }
         return EmpreendedorResponse.fromEntity(atualizado, true);
     }
 
@@ -182,6 +205,30 @@ public class EmpreendedorService {
         }
 
         Empreendedor salvo = repository.save(empreendedor);
+        Long donoId = extrairDonoId(salvo);
+        if (donoId != null) {
+            if (salvo.getStatus() == StatusModeracao.APROVADO) {
+                notificacaoService.notificarUsuario(
+                        donoId,
+                        "STATUS",
+                        "Negócio aprovado na Vizin!",
+                        "\"" + salvo.getNomeNegocio() + "\" foi aprovado e já está visível no Mural. Agora você já pode cadastrar produtos e serviços.",
+                        "meus",
+                        null,
+                        salvo.getId()
+                );
+            } else if (salvo.getStatus() == StatusModeracao.REJEITADO) {
+                notificacaoService.notificarUsuario(
+                        donoId,
+                        "STATUS",
+                        "Negócio recusado pela moderação",
+                        "\"" + salvo.getNomeNegocio() + "\" precisa de ajustes: " + salvo.getMotivoRejeicao(),
+                        "meus",
+                        null,
+                        salvo.getId()
+                );
+            }
+        }
         return EmpreendedorResponse.fromEntity(salvo, true);
     }
 

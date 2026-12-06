@@ -25,17 +25,20 @@ public class DenunciaServicoService {
     private final ServicoRepository servicoRepository;
     private final UsuarioRepository usuarioRepository;
     private final ContextoAutenticacao contextoAutenticacao;
+    private final NotificacaoService notificacaoService;
 
     public DenunciaServicoService(
             DenunciaServicoRepository denunciaRepository,
             ServicoRepository servicoRepository,
             UsuarioRepository usuarioRepository,
-            ContextoAutenticacao contextoAutenticacao
+            ContextoAutenticacao contextoAutenticacao,
+            NotificacaoService notificacaoService
     ) {
         this.denunciaRepository = denunciaRepository;
         this.servicoRepository = servicoRepository;
         this.usuarioRepository = usuarioRepository;
         this.contextoAutenticacao = contextoAutenticacao;
+        this.notificacaoService = notificacaoService;
     }
 
     @Transactional
@@ -65,6 +68,14 @@ public class DenunciaServicoService {
         denuncia.setStatus("ABERTA");
 
         DenunciaServico salva = denunciaRepository.save(denuncia);
+        notificacaoService.notificarAdmins(
+                "ALERTA",
+                "Nova denúncia de serviço",
+                "\"" + servico.getTitulo() + "\" (" + servico.getEmpreendedor().getNomeNegocio() + ") • Motivo: " + salva.getMotivo(),
+                "moderacao",
+                "denuncias",
+                salva.getId()
+        );
         return DenunciaServicoResponse.fromEntity(salva);
     }
 
