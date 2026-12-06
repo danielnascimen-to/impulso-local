@@ -6,6 +6,7 @@ import type {
   NotificacaoItem,
   PaginaResponse,
   Servico,
+  SolicitacaoExclusaoAvaliacao,
   StatusModeracao,
   SuporteMensagem
 } from '../types/api';
@@ -39,8 +40,17 @@ const SUPORTE_STATUS_TABS: Array<{ value: string; label: string }> = [
   { value: '', label: 'Todas' }
 ];
 
+const EXCLUSAO_STATUS_TABS: Array<{ value: string; label: string }> = [
+  { value: 'PENDENTE', label: 'Pendentes' },
+  { value: 'APROVADA', label: 'Aprovadas' },
+  { value: 'REJEITADA', label: 'Rejeitadas' },
+  { value: '', label: 'Todas' }
+];
+
+export type ModeracaoSecao = 'empreendedores' | 'denuncias' | 'avaliacoes' | 'suporte';
+
 export interface ModeracaoNavInicial {
-  secao?: 'empreendedores' | 'denuncias' | 'suporte';
+  secao?: ModeracaoSecao;
   statusFiltro?: StatusModeracao | '';
   chatEmpreendedorId?: number | null;
 }
@@ -59,7 +69,7 @@ function formatarPreco(valor?: number): string {
   }).format(Number(valor || 0));
 }
 
-function formatarDataHora(iso?: string): string {
+function formatarDataHora(iso?: string | null): string {
   if (!iso) return '';
   try {
     return new Intl.DateTimeFormat('pt-BR', {
@@ -86,13 +96,19 @@ function suporteBadgeClass(status: string): string {
   return 'badge badge-pending';
 }
 
+function exclusaoBadgeClass(status: string): string {
+  if (status === 'APROVADA') return 'badge badge-approved';
+  if (status === 'REJEITADA') return 'badge badge-rejected';
+  return 'badge badge-pending';
+}
+
 export function PainelModeracao({
   unreadMap = {},
   onMarcarLida,
   navInicial,
   onConsumeNavInicial
 }: PainelModeracaoProps) {
-  const [secao, setSecao] = useState<'empreendedores' | 'denuncias' | 'suporte'>(
+  const [secao, setSecao] = useState<ModeracaoSecao>(
     () => navInicial?.secao || 'empreendedores'
   );
   const [statusFiltro, setStatusFiltro] = useState<StatusModeracao | ''>(() => {
@@ -122,7 +138,7 @@ export function PainelModeracao({
   const [carregandoServicosId, setCarregandoServicosId] = useState<number | null>(null);
   const [processandoId, setProcessandoId] = useState<number | null>(null);
 
-  // Denúncias: filtros + busca + contador de abertas
+  // Denúncias
   const [statusDenuncia, setStatusDenuncia] = useState<string>('ABERTA');
   const [buscaDenuncia, setBuscaDenuncia] = useState('');
   const [buscaDenunciaAplicada, setBuscaDenunciaAplicada] = useState('');
@@ -130,7 +146,17 @@ export function PainelModeracao({
   const [denunciasAbertasCount, setDenunciasAbertasCount] = useState(0);
   const [loadingDenuncias, setLoadingDenuncias] = useState(false);
 
-  // Suporte: filtros + busca + contador de abertas
+  // Exclusões de Avaliações
+  const [statusExclusao, setStatusExclusao] = useState<string>('PENDENTE');
+  const [buscaExclusao, setBuscaExclusao] = useState('');
+  const [buscaExclusaoAplicada, setBuscaExclusaoAplicada] = useState('');
+  const [exclusoes, setExclusoes] = useState<SolicitacaoExclusaoAvaliacao[]>([]);
+  const [exclusoesPendentesCount, setExclusoesPendentesCount] = useState(0);
+  const [loadingExclusoes, setLoadingExclusoes] = useState(false);
+  const [rejeitandoExclusaoId, setRejeitandoExclusaoId] = useState<number | null>(null);
+  const [respostasExclusao, setRespostasExclusao] = useState<Record<number, string>>({});
+
+  // Suporte
   const [statusSuporte, setStatusSuporte] = useState<string>('ABERTA');
   const [buscaSuporte, setBuscaSuporte] = useState('');
   const [buscaSuporteAplicada, setBuscaSuporteAplicada] = useState('');
@@ -140,6 +166,7 @@ export function PainelModeracao({
 
   const carregarReqIdRef = useRef(0);
   const denunciasReqIdRef = useRef(0);
+  const exclusoesReqIdRef = useRef(0);
   const suporteReqIdRef = useRef(0);
 
   const carregar = useCallback(async () => {
@@ -167,11 +194,13 @@ export function PainelModeracao({
 
   const atualizarContadoresAbertos = useCallback(async () => {
     try {
-      const [abertasDen, abertasSup] = await Promise.all([
+      const [abertasDen, pendentesExcl, abertasSup] = await Promise.all([
         api.listarDenunciasAdmin({ status: 'ABERTA' }),
+        api.listarExclusoesAvaliacoesAdmin({ status: 'PENDENTE' }),
         api.listarSuporteAdmin({ status: 'ABERTA' })
       ]);
       setDenunciasAbertasCount(Array.isArray(abertasDen) ? abertasDen.length : 0);
+      setExclusoesPendentesCount(Array.isArray(pendentesExcl) ? pendentesExcl.length : 0);
       setSuporteAbertasCount(Array.isArray(abertasSup) ? abertasSup.length : 0);
     } catch {
       // Silencioso para não sobrescrever erros principais
@@ -203,6 +232,31 @@ export function PainelModeracao({
     }
   }, [statusDenuncia, buscaDenunciaAplicada]);
 
+  const carregarExclusoes = useCallback(async () => {
+    const reqId = ++exclusoesReqIdRef.current;
+    setLoadingExclusoes(true);
+    setErro('');
+    try {
+      const lista = await api.listarExclusoesAvaliacoesAdmin({
+        status: statusExclusao,
+        busca: buscaExclusaoAplicada
+      });
+      if (reqId !== exclusoesReqIdRef.current) return;
+      const normalizada = Array.isArray(lista) ? lista : [];
+      setExclusoes(normalizada);
+      if (statusExclusao === 'PENDENTE' && !buscaExclusaoAplicada) {
+        setExclusoesPendentesCount(normalizada.length);
+      }
+    } catch (err) {
+      if (reqId !== exclusoesReqIdRef.current) return;
+      setErro(getErrorMessage(err));
+    } finally {
+      if (reqId === exclusoesReqIdRef.current) {
+        setLoadingExclusoes(false);
+      }
+    }
+  }, [statusExclusao, buscaExclusaoAplicada]);
+
   const carregarSuporte = useCallback(async () => {
     const reqId = ++suporteReqIdRef.current;
     setLoadingSuporte(true);
@@ -228,21 +282,11 @@ export function PainelModeracao({
     }
   }, [statusSuporte, buscaSuporteAplicada]);
 
-  useEffect(() => {
-    carregar();
-  }, [carregar]);
-
-  useEffect(() => {
-    carregarDenuncias();
-  }, [carregarDenuncias]);
-
-  useEffect(() => {
-    carregarSuporte();
-  }, [carregarSuporte]);
-
-  useEffect(() => {
-    atualizarContadoresAbertos();
-  }, [atualizarContadoresAbertos]);
+  useEffect(() => { carregar(); }, [carregar]);
+  useEffect(() => { carregarDenuncias(); }, [carregarDenuncias]);
+  useEffect(() => { carregarExclusoes(); }, [carregarExclusoes]);
+  useEffect(() => { carregarSuporte(); }, [carregarSuporte]);
+  useEffect(() => { atualizarContadoresAbertos(); }, [atualizarContadoresAbertos]);
 
   useEffect(() => {
     if (!navInicial) return;
@@ -266,6 +310,10 @@ export function PainelModeracao({
       setStatusDenuncia('ABERTA');
       setBuscaDenuncia('');
       setBuscaDenunciaAplicada('');
+    } else if (navInicial.secao === 'avaliacoes') {
+      setStatusExclusao('PENDENTE');
+      setBuscaExclusao('');
+      setBuscaExclusaoAplicada('');
     } else if (navInicial.secao === 'suporte') {
       setStatusSuporte('ABERTA');
       setBuscaSuporte('');
@@ -345,6 +393,45 @@ export function PainelModeracao({
     }
   }
 
+  async function aprovarExclusaoAvaliacao(sol: SolicitacaoExclusaoAvaliacao) {
+    if (!window.confirm(`Aprovar e excluir o comentário de ${sol.avaliacaoAutor} em "${sol.alvoTitulo}"?`)) {
+      return;
+    }
+    setProcessandoId(sol.id);
+    setErro('');
+    setFeedback('');
+    try {
+      await api.decidirExclusaoAvaliacaoAdmin(sol.id, { status: 'APROVADA' });
+      setFeedback(`Solicitação #${sol.id} aprovada: a avaliação foi excluída e o empreendedor notificado.`);
+      await Promise.all([carregarExclusoes(), atualizarContadoresAbertos()]);
+    } catch (err) {
+      setErro(getErrorMessage(err));
+    } finally {
+      setProcessandoId(null);
+    }
+  }
+
+  async function rejeitarExclusaoAvaliacao(sol: SolicitacaoExclusaoAvaliacao) {
+    const justificativa = (respostasExclusao[sol.id] || '').trim();
+    setProcessandoId(sol.id);
+    setErro('');
+    setFeedback('');
+    try {
+      await api.decidirExclusaoAvaliacaoAdmin(sol.id, {
+        status: 'REJEITADA',
+        respostaAdmin: justificativa || undefined
+      });
+      setRejeitandoExclusaoId(null);
+      setRespostasExclusao((prev) => ({ ...prev, [sol.id]: '' }));
+      setFeedback(`Solicitação #${sol.id} rejeitada: a avaliação foi mantida e o empreendedor notificado.`);
+      await Promise.all([carregarExclusoes(), atualizarContadoresAbertos()]);
+    } catch (err) {
+      setErro(getErrorMessage(err));
+    } finally {
+      setProcessandoId(null);
+    }
+  }
+
   async function atualizarSuporte(
     item: SuporteMensagem,
     status: 'ABERTA' | 'RESPONDIDA' | 'ARQUIVADA'
@@ -410,8 +497,8 @@ export function PainelModeracao({
         <div>
           <h1>Painel de Moderação (Admin)</h1>
           <p>
-            Revise cadastros, gerencie produtos/serviços, acompanhe o histórico de denúncias e
-            responda o suporte.
+            Revise cadastros, gerencie produtos/serviços, avalie pedidos de exclusão de
+            comentários, denúncias e suporte.
           </p>
         </div>
       </div>
@@ -436,6 +523,16 @@ export function PainelModeracao({
         </button>
         <button
           type="button"
+          className={secao === 'avaliacoes' ? 'chip active' : 'chip'}
+          onClick={() => setSecao('avaliacoes')}
+        >
+          Exclusões de Avaliações
+          {exclusoesPendentesCount > 0 && (
+            <span className="notif-badge">{exclusoesPendentesCount}</span>
+          )}
+        </button>
+        <button
+          type="button"
           className={secao === 'suporte' ? 'chip active' : 'chip'}
           onClick={() => setSecao('suporte')}
         >
@@ -447,7 +544,145 @@ export function PainelModeracao({
       {feedback && <div className="alert alert-success">{feedback}</div>}
       {erro && <div className="alert alert-error">{erro}</div>}
 
-      {secao === 'suporte' ? (
+      {secao === 'avaliacoes' ? (
+        <>
+          <div className="moderation-toolbar">
+            <div className="chip-row">
+              {EXCLUSAO_STATUS_TABS.map((tab) => (
+                <button
+                  key={tab.label}
+                  type="button"
+                  className={statusExclusao === tab.value ? 'chip active' : 'chip'}
+                  onClick={() => setStatusExclusao(tab.value)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <form
+              className="inline-search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setBuscaExclusaoAplicada(buscaExclusao);
+              }}
+            >
+              <input
+                type="search"
+                placeholder="Buscar por negócio, serviço, autor ou motivo..."
+                value={buscaExclusao}
+                onChange={(e) => setBuscaExclusao(e.target.value)}
+              />
+              {buscaExclusaoAplicada && (
+                <button
+                  type="button"
+                  className="btn btn-clear-active"
+                  onClick={() => {
+                    setBuscaExclusao('');
+                    setBuscaExclusaoAplicada('');
+                  }}
+                >
+                  ✕ Limpar
+                </button>
+              )}
+              <button type="submit" className="btn btn-primary">
+                Buscar
+              </button>
+            </form>
+          </div>
+
+          {loadingExclusoes ? (
+            <div className="state-box">Carregando solicitações de exclusão...</div>
+          ) : exclusoes.length === 0 ? (
+            <div className="state-box">
+              Nenhuma solicitação de exclusão encontrada para este filtro.
+            </div>
+          ) : (
+            <div className="stack-list">
+              {exclusoes.map((sol) => (
+                <article key={sol.id} className="moderation-card">
+                  <div className="moderation-info">
+                    <div className="card-top">
+                      <h3>
+                        Pedido #{sol.id} — {sol.alvoTitulo}
+                      </h3>
+                      <span className={exclusaoBadgeClass(sol.status)}>{sol.status}</span>
+                    </div>
+                    <p className="card-subtitle">
+                      Tipo: <strong>{sol.tipoAlvo === 'EMPREENDEDOR' ? 'Negócio' : 'Serviço'}</strong> •
+                      Solicitado por: <strong>{sol.solicitanteNome}</strong> •{' '}
+                      {formatarDataHora(sol.criadoEm)}
+                    </p>
+                    <div className="review-snapshot-box">
+                      <div className="small-meta">
+                        Avaliação de <strong>{sol.avaliacaoAutor}</strong>{' '}
+                        <span className="review-item-stars">
+                          {'★'.repeat(sol.avaliacaoNota)}
+                          {'☆'.repeat(5 - sol.avaliacaoNota)}
+                        </span>
+                      </div>
+                      <p className="servico-mini-desc">"{sol.avaliacaoComentario}"</p>
+                    </div>
+                    <div className="rejection-box">
+                      <strong>Motivo do empreendedor:</strong> {sol.motivo}
+                    </div>
+                    {sol.respostaAdmin && (
+                      <p className="small-meta" style={{ marginTop: '0.4rem' }}>
+                        <strong>Resposta da moderação:</strong> {sol.respostaAdmin}
+                      </p>
+                    )}
+                  </div>
+
+                  {sol.status === 'PENDENTE' && (
+                    <div className="moderation-actions">
+                      <button
+                        type="button"
+                        className="btn btn-approve"
+                        disabled={processandoId === sol.id}
+                        onClick={() => aprovarExclusaoAvaliacao(sol)}
+                      >
+                        Aprovar e excluir
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        disabled={processandoId === sol.id}
+                        onClick={() =>
+                          setRejeitandoExclusaoId(rejeitandoExclusaoId === sol.id ? null : sol.id)
+                        }
+                      >
+                        Rejeitar
+                      </button>
+                    </div>
+                  )}
+
+                  {rejeitandoExclusaoId === sol.id && (
+                    <div className="reject-form">
+                      <input
+                        type="text"
+                        maxLength={300}
+                        placeholder="Justificativa para manter a avaliação (opcional)"
+                        value={respostasExclusao[sol.id] || ''}
+                        onChange={(e) =>
+                          setRespostasExclusao((prev) => ({ ...prev, [sol.id]: e.target.value }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        disabled={processandoId === sol.id}
+                        onClick={() => rejeitarExclusaoAvaliacao(sol)}
+                      >
+                        Confirmar rejeição
+                      </button>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </>
+      ) : secao === 'suporte' ? (
         <>
           <div className="moderation-toolbar">
             <div className="chip-row">
@@ -479,13 +714,13 @@ export function PainelModeracao({
               {buscaSuporteAplicada && (
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-clear-active"
                   onClick={() => {
                     setBuscaSuporte('');
                     setBuscaSuporteAplicada('');
                   }}
                 >
-                  Limpar
+                  ✕ Limpar
                 </button>
               )}
               <button type="submit" className="btn btn-primary">
@@ -595,13 +830,13 @@ export function PainelModeracao({
               {buscaDenunciaAplicada && (
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-clear-active"
                   onClick={() => {
                     setBuscaDenuncia('');
                     setBuscaDenunciaAplicada('');
                   }}
                 >
-                  Limpar
+                  ✕ Limpar
                 </button>
               )}
               <button type="submit" className="btn btn-primary">

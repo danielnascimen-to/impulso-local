@@ -15,24 +15,27 @@ interface RatingPillProps {
 export function RatingPill({ resumo, onClick }: RatingPillProps) {
   const total = resumo?.total ?? 0;
   const media = resumo?.media ?? 0;
+  const tooltip =
+    total > 0
+      ? `${media.toFixed(1).replace('.', ',')} de 5 (${total} ${total === 1 ? 'avaliação' : 'avaliações'}) — clique para ver e comentar`
+      : 'Avaliar e comentar';
 
   return (
     <button
       type="button"
       className={total > 0 ? 'rating-pill rating-pill-rated' : 'rating-pill'}
       onClick={onClick}
-      title="Ver avaliações e deixar comentário"
+      title={tooltip}
+      aria-label={tooltip}
     >
       <span className="rating-star" aria-hidden="true">★</span>
       {total > 0 ? (
         <>
           <strong>{media.toFixed(1).replace('.', ',')}</strong>
-          <span className="rating-count">
-            ({total} {total === 1 ? 'avaliação' : 'avaliações'})
-          </span>
+          <span className="rating-count">({total})</span>
         </>
       ) : (
-        <span className="rating-count">Avaliar e comentar</span>
+        <span className="rating-count">Avaliar</span>
       )}
     </button>
   );
@@ -75,6 +78,9 @@ export function AvaliacoesModal({
   const [comentario, setComentario] = useState('');
   const [loading, setLoading] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [solicitandoId, setSolicitandoId] = useState<number | null>(null);
+  const [motivoExclusao, setMotivoExclusao] = useState('');
+  const [enviandoSolicitacao, setEnviandoSolicitacao] = useState(false);
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
 
@@ -103,6 +109,8 @@ export function AvaliacoesModal({
     if (!alvo) return;
     setSucesso('');
     setErro('');
+    setSolicitandoId(null);
+    setMotivoExclusao('');
     carregar();
 
     function handleKey(e: KeyboardEvent) {
@@ -115,7 +123,8 @@ export function AvaliacoesModal({
   if (!alvo) return null;
 
   const ehProprioDono = Boolean(
-    user?.id && alvo.donoUsuarioId && Number(user.id) === Number(alvo.donoUsuarioId)
+    dados?.ehDonoAlvo ||
+      (user?.id && alvo.donoUsuarioId && Number(user.id) === Number(alvo.donoUsuarioId))
   );
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -163,6 +172,28 @@ export function AvaliacoesModal({
       });
     } catch (err) {
       setErro(getErrorMessage(err));
+    }
+  }
+
+  async function handleEnviarSolicitacaoExclusao(avaliacaoId: number) {
+    const motivo = motivoExclusao.trim();
+    if (!motivo) {
+      setErro('Informe o motivo para a equipe de moderação analisar a exclusão.');
+      return;
+    }
+    setEnviandoSolicitacao(true);
+    setErro('');
+    setSucesso('');
+    try {
+      await api.solicitarExclusaoAvaliacao(avaliacaoId, motivo);
+      setSolicitandoId(null);
+      setMotivoExclusao('');
+      setSucesso('Solicitação enviada! O administrador analisará o pedido de exclusão.');
+      await carregar();
+    } catch (err) {
+      setErro(getErrorMessage(err));
+    } finally {
+      setEnviandoSolicitacao(false);
     }
   }
 
@@ -273,7 +304,12 @@ export function AvaliacoesModal({
           <div className="review-login-hint">
             Faça login na sua conta para avaliar e comentar.
           </div>
-        ) : null}
+        ) : (
+          <div className="review-login-hint">
+            Você é o responsável por este perfil. Caso identifique um comentário indevido, você
+            pode solicitar a exclusão para aprovação da moderação.
+          </div>
+        )}
 
         <div className="reviews-list">
           {loading ? (
@@ -304,9 +340,48 @@ export function AvaliacoesModal({
                         Excluir
                       </button>
                     )}
+                    {!item.podeExcluir && item.exclusaoSolicitada && (
+                      <span className="badge badge-pending">Exclusão em análise</span>
+                    )}
+                    {!item.podeExcluir && item.podeSolicitarExclusao && (
+                      <button
+                        type="button"
+                        className="btn-link-danger"
+                        onClick={() => {
+                          setSolicitandoId(solicitandoId === item.id ? null : item.id);
+                          setMotivoExclusao('');
+                          setErro('');
+                        }}
+                      >
+                        {solicitandoId === item.id ? 'Cancelar' : 'Solicitar exclusão'}
+                      </button>
+                    )}
                   </div>
                 </div>
                 <p className="review-item-text">{item.comentario}</p>
+
+                {solicitandoId === item.id && (
+                  <div className="review-request-box">
+                    <textarea
+                      rows={2}
+                      maxLength={400}
+                      placeholder="Explique ao administrador por que este comentário deve ser removido (ex: ofensivo, spam, cliente não atendido)..."
+                      value={motivoExclusao}
+                      onChange={(e) => setMotivoExclusao(e.target.value)}
+                    />
+                    <div className="review-form-actions">
+                      <span className="small-meta">{motivoExclusao.length}/400</span>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        disabled={enviandoSolicitacao}
+                        onClick={() => handleEnviarSolicitacaoExclusao(item.id)}
+                      >
+                        {enviandoSolicitacao ? 'Enviando...' : 'Enviar para aprovação do Admin'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </article>
             ))
           )}

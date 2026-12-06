@@ -74,7 +74,7 @@ export function AutocompleteInput({
 
   return (
     <div className="autocomplete" ref={containerRef}>
-      <div className="autocomplete-input-wrap">
+      <div className={value ? 'autocomplete-input-wrap has-value' : 'autocomplete-input-wrap'}>
         <input
           type="text"
           role="combobox"
@@ -96,6 +96,7 @@ export function AutocompleteInput({
           <button
             type="button"
             className="autocomplete-clear"
+            title="Remover este filtro"
             aria-label="Limpar campo"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {

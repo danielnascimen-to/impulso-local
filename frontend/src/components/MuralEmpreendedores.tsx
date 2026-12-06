@@ -2,7 +2,9 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { api, getErrorMessage } from '../services/api';
 import type { AvaliacaoResumo, Empreendedor, MuralState, PaginaResponse, TipoAtendimento } from '../types/api';
 import {
+  buildGoogleMapsUrl,
   buildInstagramLink,
+  buildPhoneLink,
   buildWhatsAppUrl,
   formatTipoAtendimento,
   sanitizeExternalUrl,
@@ -41,6 +43,8 @@ interface MuralEmpreendedoresProps {
   estado: MuralState;
   onChangeEstado: Dispatch<SetStateAction<MuralState>>;
   onVerServicos: (emp: Empreendedor) => void;
+  avaliacaoInicialId?: number | null;
+  onConsumeAvaliacaoInicial?: () => void;
 }
 
 type MuralFiltros = Omit<MuralState, 'page'>;
@@ -48,7 +52,9 @@ type MuralFiltros = Omit<MuralState, 'page'>;
 export function MuralEmpreendedores({
   estado,
   onChangeEstado,
-  onVerServicos
+  onVerServicos,
+  avaliacaoInicialId,
+  onConsumeAvaliacaoInicial
 }: MuralEmpreendedoresProps) {
   const { busca, ramo, localizacao, tipoAtendimento, page } = estado;
 
@@ -167,6 +173,33 @@ export function MuralEmpreendedores({
     };
   }, [filtrosAplicados, page]);
 
+  useEffect(() => {
+    if (!avaliacaoInicialId) return;
+    let ativo = true;
+    const encontrado = dados.content.find((e) => e.id === avaliacaoInicialId);
+    if (encontrado) {
+      setAvaliacaoAlvo(encontrado);
+      onConsumeAvaliacaoInicial?.();
+      return;
+    }
+
+    api
+      .buscarEmpreendedorPorId(avaliacaoInicialId)
+      .then((emp) => {
+        if (ativo && emp) {
+          setAvaliacaoAlvo(emp);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (ativo) onConsumeAvaliacaoInicial?.();
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [avaliacaoInicialId, dados.content, onConsumeAvaliacaoInicial]);
+
   function aplicarImediato(proximo: MuralFiltros) {
     onChangeEstado({ ...proximo, page: 0 });
     setFiltrosAplicados(proximo);
@@ -253,14 +286,56 @@ export function MuralEmpreendedores({
         <div className="filter-actions">
           <button
             type="button"
-            className="btn btn-ghost"
+            className={temFiltroAtivo ? 'btn btn-clear-active' : 'btn btn-ghost'}
             disabled={!temFiltroAtivo}
             onClick={limparFiltros}
           >
-            Limpar
+            {temFiltroAtivo ? '✕ Limpar' : 'Limpar'}
           </button>
         </div>
       </form>
+
+      {temFiltroAtivo && (
+        <div className="active-filters-bar">
+          <span className="small-meta">Filtros ativos:</span>
+          {busca && (
+            <button
+              type="button"
+              className="active-filter-tag"
+              onClick={() => aplicarImediato({ busca: '', ramo, localizacao, tipoAtendimento })}
+            >
+              Busca: {busca} <span className="filter-tag-x">✕</span>
+            </button>
+          )}
+          {ramo && (
+            <button
+              type="button"
+              className="active-filter-tag"
+              onClick={() => aplicarImediato({ busca, ramo: '', localizacao, tipoAtendimento })}
+            >
+              Ramo: {ramo} <span className="filter-tag-x">✕</span>
+            </button>
+          )}
+          {localizacao && (
+            <button
+              type="button"
+              className="active-filter-tag"
+              onClick={() => aplicarImediato({ busca, ramo, localizacao: '', tipoAtendimento })}
+            >
+              Local: {localizacao} <span className="filter-tag-x">✕</span>
+            </button>
+          )}
+          {tipoAtendimento && (
+            <button
+              type="button"
+              className="active-filter-tag"
+              onClick={() => aplicarImediato({ busca, ramo, localizacao, tipoAtendimento: '' })}
+            >
+              {formatTipoAtendimento(tipoAtendimento)} <span className="filter-tag-x">✕</span>
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="chip-row">
         {sugestoes.ramo.slice(0, 7).map((item) => (
@@ -280,13 +355,20 @@ export function MuralEmpreendedores({
       {loading ? (
         <div className="state-box">Filtrando empreendedores...</div>
       ) : dados.content.length === 0 ? (
-        <div className="state-box">
-          Nenhum empreendedor aprovado encontrado com esses filtros.
+        <div className="state-box state-box-empty">
+          <p>Nenhum empreendedor aprovado encontrado com esses filtros.</p>
+          {temFiltroAtivo && (
+            <button type="button" className="btn btn-clear-active" onClick={limparFiltros}>
+              ✕ Limpar todos os filtros
+            </button>
+          )}
         </div>
       ) : (
         <>
           <div className="card-grid">
             {dados.content.map((emp) => {
+              const telUrl = buildPhoneLink(emp.telefone);
+              const mapsUrl = buildGoogleMapsUrl(emp.localizacao, emp.tipoAtendimento);
               const whatsUrl = buildWhatsAppUrl(emp.telefone, emp.nomeNegocio);
               const insta = buildInstagramLink(emp.instagram);
               const siteUrl = sanitizeExternalUrl(emp.sitePortfolio);
@@ -319,7 +401,9 @@ export function MuralEmpreendedores({
 
                   <div className="card-body-padded">
                     <div className="card-top">
-                      <span className="badge badge-ramo">{emp.ramoAtuacao}</span>
+                      <span className="badge badge-ramo" title={emp.ramoAtuacao}>
+                        {emp.ramoAtuacao}
+                      </span>
                       <RatingPill
                         resumo={resumosAvaliacoes[emp.id]}
                         onClick={() => setAvaliacaoAlvo(emp)}
@@ -331,11 +415,37 @@ export function MuralEmpreendedores({
                     <dl className="meta-list">
                       <div>
                         <dt>Localização</dt>
-                        <dd>{emp.localizacao}</dd>
+                        <dd>
+                          {mapsUrl ? (
+                            <a
+                              href={mapsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-link"
+                              title="Abrir no Google Maps"
+                            >
+                              {emp.localizacao} ↗
+                            </a>
+                          ) : (
+                            emp.localizacao
+                          )}
+                        </dd>
                       </div>
                       <div>
                         <dt>Telefone</dt>
-                        <dd>{emp.telefone}</dd>
+                        <dd>
+                          {telUrl ? (
+                            <a
+                              href={telUrl}
+                              className="inline-link"
+                              title="Ligar para este número"
+                            >
+                              {emp.telefone}
+                            </a>
+                          ) : (
+                            emp.telefone
+                          )}
+                        </dd>
                       </div>
                       <div>
                         <dt>E-mail</dt>

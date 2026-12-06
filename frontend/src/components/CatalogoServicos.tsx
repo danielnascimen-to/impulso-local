@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../context/useAuth';
 import { api, getErrorMessage } from '../services/api';
 import type { AvaliacaoResumo, EmpreendedorFiltro, PaginaResponse, Servico } from '../types/api';
-import { buildWhatsAppUrl, formatTipoAtendimento } from '../utils/contactHelpers';
+import {
+  buildGoogleMapsUrl,
+  buildWhatsAppUrl,
+  formatTipoAtendimento
+} from '../utils/contactHelpers';
 import { mergeUnique } from '../utils/filterHelpers';
 import { getInitials, getPlaceholderGradient, sanitizeImageUrl } from '../utils/imageHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
@@ -36,6 +40,8 @@ interface CatalogoServicosProps {
   podeVoltarMural: boolean;
   muralTemFiltro: boolean;
   onVoltarMural: () => void;
+  avaliacaoInicialId?: number | null;
+  onConsumeAvaliacaoInicial?: () => void;
 }
 
 export function CatalogoServicos({
@@ -44,7 +50,9 @@ export function CatalogoServicos({
   onLimparEmpreendedor,
   podeVoltarMural,
   muralTemFiltro,
-  onVoltarMural
+  onVoltarMural,
+  avaliacaoInicialId,
+  onConsumeAvaliacaoInicial
 }: CatalogoServicosProps) {
   const [busca, setBusca] = useState('');
   const [categoria, setCategoria] = useState('');
@@ -153,9 +161,43 @@ export function CatalogoServicos({
     };
   }, [filtros, empreendedorFiltro?.id, page]);
 
+  useEffect(() => {
+    if (!avaliacaoInicialId) return;
+    let ativo = true;
+    const encontrado = dados.content.find((s) => s.id === avaliacaoInicialId);
+    if (encontrado) {
+      setAvaliacaoAlvo(encontrado);
+      onConsumeAvaliacaoInicial?.();
+      return;
+    }
+
+    api
+      .buscarServicoPorId(avaliacaoInicialId)
+      .then((srv) => {
+        if (ativo && srv) {
+          setAvaliacaoAlvo(srv);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (ativo) onConsumeAvaliacaoInicial?.();
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [avaliacaoInicialId, dados.content, onConsumeAvaliacaoInicial]);
+
   function aplicarImediato(proximo: { busca: string; categoria: string }) {
     setPage(0);
     setFiltros(proximo);
+  }
+
+  function limparTodos() {
+    setBusca('');
+    setCategoria('');
+    aplicarImediato({ busca: '', categoria: '' });
+    onLimparEmpreendedor();
   }
 
   const temFiltroAtivo = Boolean(busca || categoria || empreendedorFiltro);
@@ -180,7 +222,7 @@ export function CatalogoServicos({
         {empreendedorFiltro && (
           <div className="active-filter-pill">
             <span>Negócio: {empreendedorFiltro.nomeNegocio}</span>
-            <button type="button" onClick={onLimparEmpreendedor}>
+            <button type="button" title="Remover filtro de negócio" onClick={onLimparEmpreendedor}>
               ✕
             </button>
           </div>
@@ -211,16 +253,11 @@ export function CatalogoServicos({
         <div className="filter-actions">
           <button
             type="button"
-            className="btn btn-ghost"
+            className={temFiltroAtivo ? 'btn btn-clear-active' : 'btn btn-ghost'}
             disabled={!temFiltroAtivo}
-            onClick={() => {
-              setBusca('');
-              setCategoria('');
-              aplicarImediato({ busca: '', categoria: '' });
-              onLimparEmpreendedor();
-            }}
+            onClick={limparTodos}
           >
-            Limpar
+            {temFiltroAtivo ? '✕ Limpar' : 'Limpar'}
           </button>
         </div>
       </form>
@@ -231,12 +268,20 @@ export function CatalogoServicos({
       {loading ? (
         <div className="state-box">Filtrando serviços...</div>
       ) : dados.content.length === 0 ? (
-        <div className="state-box">Nenhum serviço encontrado para este filtro.</div>
+        <div className="state-box state-box-empty">
+          <p>Nenhum serviço encontrado para este filtro.</p>
+          {temFiltroAtivo && (
+            <button type="button" className="btn btn-clear-active" onClick={limparTodos}>
+              ✕ Limpar todos os filtros
+            </button>
+          )}
+        </div>
       ) : (
         <>
           <div className="card-grid">
             {dados.content.map((srv) => {
               const whatsUrl = buildWhatsAppUrl(srv.telefone, srv.nomeNegocio);
+              const mapsUrl = buildGoogleMapsUrl(srv.localizacao, srv.tipoAtendimento);
               const imgUrl =
                 sanitizeImageUrl(srv.imagemUrl) || sanitizeImageUrl(srv.imagemEmpreendedor);
 
@@ -267,10 +312,12 @@ export function CatalogoServicos({
 
                   <div className="card-body-padded">
                     <div className="card-top">
-                      <span className="badge badge-ramo">{srv.categoria}</span>
+                      <span className="badge badge-ramo" title={srv.categoria}>
+                        {srv.categoria}
+                      </span>
                       <span className="price-tag">{formatarPreco(srv.preco)}</span>
                     </div>
-                    <div style={{ margin: '0.2rem 0 0.35rem' }}>
+                    <div className="card-rating-row">
                       <RatingPill
                         resumo={resumosAvaliacoes[srv.id]}
                         onClick={() => setAvaliacaoAlvo(srv)}
@@ -286,7 +333,21 @@ export function CatalogoServicos({
                       </div>
                       <div>
                         <dt>Localização</dt>
-                        <dd>{srv.localizacao}</dd>
+                        <dd>
+                          {mapsUrl ? (
+                            <a
+                              href={mapsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-link"
+                              title="Abrir no Google Maps"
+                            >
+                              {srv.localizacao} ↗
+                            </a>
+                          ) : (
+                            srv.localizacao
+                          )}
+                        </dd>
                       </div>
                     </dl>
 
@@ -353,6 +414,7 @@ export function CatalogoServicos({
         onClose={() => setEmpreendedorModal(null)}
         onFiltrarServicos={onSelecionarEmpreendedor}
       />
+
       <AvaliacoesModal
         alvo={
           avaliacaoAlvo

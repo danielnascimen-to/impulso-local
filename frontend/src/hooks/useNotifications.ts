@@ -48,6 +48,12 @@ function mapBackendNotif(n: NotificacaoBackend): NotificacaoItem {
       ? {
           tab: n.targetTab,
           secao: n.targetSecao || undefined,
+          alvoId: n.referenciaId ?? undefined,
+          abrirAvaliacoes:
+            (n.targetTab === 'mural' || n.targetTab === 'servicos') &&
+            Boolean(n.referenciaId) &&
+            (n.targetSecao === 'avaliacoes' || /avaliaç|exclusão/i.test(n.titulo)),
+          tipoAvaliacao: n.targetTab === 'servicos' ? ('SERVICO' as const) : ('EMPREENDEDOR' as const),
           statusFiltro: isNovoNegocio ? 'PENDENTE' : undefined
         }
       : null

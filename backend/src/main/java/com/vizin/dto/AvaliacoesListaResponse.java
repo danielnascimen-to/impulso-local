@@ -7,6 +7,7 @@ public record AvaliacoesListaResponse(
         Long alvoId,
         double media,
         long total,
+        boolean ehDonoAlvo,
         AvaliacaoItemResponse minhaAvaliacao,
         List<AvaliacaoItemResponse> avaliacoes
 ) {

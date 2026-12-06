@@ -22,6 +22,27 @@ export function formatTipoAtendimento(tipo?: TipoAtendimento | string | null): s
   return found ? found.label : 'Presencial';
 }
 
+export function buildPhoneLink(telefone?: string | null): string | null {
+  const digits = String(telefone || '').replace(/\D/g, '');
+  if (digits.length < 8) return null;
+  if (digits.length === 10 || digits.length === 11) {
+    return `tel:+55${digits}`;
+  }
+  return `tel:${digits}`;
+}
+
+export function buildGoogleMapsUrl(
+  localizacao?: string | null,
+  tipoAtendimento?: TipoAtendimento | string | null
+): string | null {
+  if (tipoAtendimento !== 'PRESENCIAL' && tipoAtendimento !== 'HIBRIDO') {
+    return null;
+  }
+  const endereco = String(localizacao || '').trim();
+  if (!endereco) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(endereco)}`;
+}
+
 export function buildWhatsAppUrl(
   telefone?: string | null,
   nomeNegocio?: string | null

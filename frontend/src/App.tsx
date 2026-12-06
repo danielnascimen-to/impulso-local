@@ -13,10 +13,9 @@ import { PainelModeracao, type ModeracaoNavInicial } from './components/PainelMo
 import { PainelUsuariosAdmin } from './components/PainelUsuariosAdmin';
 import { AuthModal } from './components/AuthModal';
 import { SuporteWidget } from './components/SuporteWidget';
-import type { EmpreendedorFiltro, MuralState, NotificacaoItem } from './types/api';
+import type { EmpreendedorFiltro, MuralState, NotificacaoItem, TipoAvaliacao } from './types/api';
 import { pathToTab, TAB_TO_PATH, type AppTab } from './utils/routeHelpers';
 
-const MURAL_STORAGE_KEY = 'vizin_mural_state';
 const INITIAL_MURAL_STATE: MuralState = {
   busca: '',
   ramo: '',
@@ -24,16 +23,6 @@ const INITIAL_MURAL_STATE: MuralState = {
   tipoAtendimento: '',
   page: 0
 };
-
-function loadInitialMuralState(): MuralState {
-  try {
-    const raw = sessionStorage.getItem(MURAL_STORAGE_KEY);
-    if (!raw) return INITIAL_MURAL_STATE;
-    return { ...INITIAL_MURAL_STATE, ...(JSON.parse(raw) as Partial<MuralState>) };
-  } catch {
-    return INITIAL_MURAL_STATE;
-  }
-}
 
 function AppContent() {
   const { user, isAuthenticated, isAdmin, loading } = useAuth();
@@ -44,10 +33,14 @@ function AppContent() {
   const [empreendedorServicos, setEmpreendedorServicos] = useState<EmpreendedorFiltro | null>(
     null
   );
-  const [muralState, setMuralState] = useState<MuralState>(loadInitialMuralState);
+  const [muralState, setMuralState] = useState<MuralState>(INITIAL_MURAL_STATE);
   const [origemMural, setOrigemMural] = useState(false);
   const [chatAbrirId, setChatAbrirId] = useState<number | null>(null);
   const [moderacaoNav, setModeracaoNav] = useState<ModeracaoNavInicial | null>(null);
+  const [avaliacaoAbrir, setAvaliacaoAbrir] = useState<{
+    tipo: TipoAvaliacao;
+    alvoId: number;
+  } | null>(null);
 
   const {
     notifications,
@@ -77,20 +70,20 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
+    try {
+      sessionStorage.removeItem('vizin_mural_state');
+    } catch {
+      // Ignora indisponibilidade de sessionStorage
+    }
+  }, []);
+
+  useEffect(() => {
     function handlePopState() {
       setActiveTab(pathToTab(window.location.pathname));
     }
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
-
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(MURAL_STORAGE_KEY, JSON.stringify(muralState));
-    } catch {
-      // Ignora indisponibilidade de sessionStorage
-    }
-  }, [muralState]);
 
   const muralTemFiltro = Boolean(
     muralState.busca ||
@@ -126,6 +119,10 @@ function AppContent() {
       });
     } else if (acao.abrirChat && acao.empreendedorId) {
       setChatAbrirId(acao.empreendedorId);
+    } else if (acao.abrirAvaliacoes && acao.alvoId) {
+      const tipo: TipoAvaliacao =
+        acao.tipoAvaliacao || (acao.tab === 'servicos' ? 'SERVICO' : 'EMPREENDEDOR');
+      setAvaliacaoAbrir({ tipo, alvoId: acao.alvoId });
     }
 
     if (acao.tab) {
@@ -140,6 +137,10 @@ function AppContent() {
 
   const consumeModeracaoNav = useCallback(() => {
     setModeracaoNav(null);
+  }, []);
+
+  const consumeAvaliacaoAbrir = useCallback(() => {
+    setAvaliacaoAbrir(null);
   }, []);
 
   const precisaLogin =
@@ -203,6 +204,10 @@ function AppContent() {
                 estado={muralState}
                 onChangeEstado={setMuralState}
                 onVerServicos={handleVerServicos}
+                avaliacaoInicialId={
+                  avaliacaoAbrir?.tipo === 'EMPREENDEDOR' ? avaliacaoAbrir.alvoId : null
+                }
+                onConsumeAvaliacaoInicial={consumeAvaliacaoAbrir}
               />
             )}
             {activeTab === 'servicos' && (
@@ -213,6 +218,10 @@ function AppContent() {
                 podeVoltarMural={origemMural}
                 muralTemFiltro={muralTemFiltro}
                 onVoltarMural={handleVoltarAoMural}
+                avaliacaoInicialId={
+                  avaliacaoAbrir?.tipo === 'SERVICO' ? avaliacaoAbrir.alvoId : null
+                }
+                onConsumeAvaliacaoInicial={consumeAvaliacaoAbrir}
               />
             )}
             {activeTab === 'cursos' && isAuthenticated && <CatalogoCursos />}
@@ -309,7 +318,11 @@ function AppContent() {
               className="btn btn-primary btn-sm"
               onClick={() => handleAbrirNotificacao(toast)}
             >
-              {toast.tipo === 'MENSAGEM' ? 'Abrir conversa' : 'Ver detalhes'}
+              {toast.tipo === 'MENSAGEM'
+                ? 'Abrir conversa'
+                : toast.acao.abrirAvaliacoes
+                  ? 'Ver avaliação'
+                  : 'Ver detalhes'}
             </button>
           )}
         </div>

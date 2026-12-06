@@ -4,7 +4,9 @@ import type { Empreendedor, EmpreendedorFiltro, Servico } from '../types/api';
 import { sanitizeImageUrl } from '../utils/imageHelpers';
 import { WhatsAppButton } from './WhatsAppButton';
 import {
+  buildGoogleMapsUrl,
   buildInstagramLink,
+  buildPhoneLink,
   buildWhatsAppUrl,
   formatTipoAtendimento,
   sanitizeExternalUrl
@@ -82,10 +84,15 @@ export function EmpreendedorModal({
   const instagram = detalhes?.instagram ?? empreendedor.instagram;
   const sitePortfolio = detalhes?.sitePortfolio ?? empreendedor.sitePortfolio;
 
+  const telUrl = buildPhoneLink(telefone);
+  const mapsUrl = buildGoogleMapsUrl(localizacao, tipoAtendimento);
   const whatsUrl = buildWhatsAppUrl(telefone, nomeNegocio);
   const insta = buildInstagramLink(instagram);
   const siteUrl = sanitizeExternalUrl(sitePortfolio);
-  const imagemUrl = sanitizeImageUrl(detalhes?.imagemUrl ?? ('empreendedorId' in empreendedor ? empreendedor.imagemEmpreendedor : empreendedor.imagemUrl));
+  const imagemUrl = sanitizeImageUrl(
+    detalhes?.imagemUrl ??
+      ('empreendedorId' in empreendedor ? empreendedor.imagemEmpreendedor : empreendedor.imagemUrl)
+  );
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -114,20 +121,29 @@ export function EmpreendedorModal({
         <dl className="meta-list">
           <div>
             <dt>Localização</dt>
-            <dd>{localizacao}</dd>
+            <dd>
+              {mapsUrl ? (
+                <a
+                  href={mapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-link"
+                  title="Abrir localização no Google Maps"
+                >
+                  {localizacao} ↗
+                </a>
+              ) : (
+                localizacao
+              )}
+            </dd>
           </div>
           <div>
-            <dt>Telefone / WhatsApp</dt>
+            <dt>Telefone</dt>
             <dd>
               {telefone ? (
-                whatsUrl ? (
-                  <a
-                    href={whatsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-link"
-                  >
-                    {telefone} ↗
+                telUrl ? (
+                  <a href={telUrl} className="inline-link" title="Ligar para este número">
+                    {telefone}
                   </a>
                 ) : (
                   telefone

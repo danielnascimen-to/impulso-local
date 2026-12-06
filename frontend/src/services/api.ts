@@ -6,6 +6,7 @@ import type {
   SuporteMensagem,
   AvaliacaoResumo,
   AvaliacoesListaResponse,
+  SolicitacaoExclusaoAvaliacao,
   SuportePayload,
   TipoAvaliacao,
   Empreendedor,
@@ -180,6 +181,7 @@ export const api = {
     request<Servico>('/api/servicos', { method: 'POST', body: payload, auth: true }),
   atualizarServico: (id: number, payload: ServicoPayload) =>
     request<Servico>(`/api/servicos/${id}`, { method: 'PUT', body: payload, auth: true }),
+  buscarServicoPorId: (id: number) => request<Servico>(`/api/servicos/${id}`),
   deletarServico: (id: number) =>
     request<void>(`/api/servicos/${id}`, { method: 'DELETE', auth: true }),
   denunciarServico: (servicoId: number, payload: { motivo: string; detalhes?: string | null }) =>
@@ -228,6 +230,26 @@ export const api = {
     }),
   excluirAvaliacao: (id: number) =>
     request<void>(`/api/avaliacoes/${id}`, { method: 'DELETE', auth: true }),
+  solicitarExclusaoAvaliacao: (id: number, motivo: string) =>
+    request<SolicitacaoExclusaoAvaliacao>(`/api/avaliacoes/${id}/solicitar-exclusao`, {
+      method: 'POST',
+      body: { motivo },
+      auth: true
+    }),
+  listarExclusoesAvaliacoesAdmin: (params: { status?: string; busca?: string } = {}) =>
+    request<SolicitacaoExclusaoAvaliacao[]>(
+      `/api/admin/avaliacoes/exclusoes${buildQuery(params)}`,
+      { auth: true }
+    ),
+  decidirExclusaoAvaliacaoAdmin: (
+    id: number,
+    payload: { status: 'APROVADA' | 'REJEITADA'; respostaAdmin?: string }
+  ) =>
+    request<SolicitacaoExclusaoAvaliacao>(`/api/admin/avaliacoes/exclusoes/${id}`, {
+      method: 'PATCH',
+      body: payload,
+      auth: true
+    }),
   listarCursos: (params?: QueryParams) =>
     request<PaginaResponse<Curso>>(`/api/cursos${buildQuery(params)}`, { auth: true }),
 

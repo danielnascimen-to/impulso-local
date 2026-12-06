@@ -4,17 +4,23 @@ import com.vizin.dto.AvaliacaoItemResponse;
 import com.vizin.dto.AvaliacaoRequest;
 import com.vizin.dto.AvaliacaoResumoResponse;
 import com.vizin.dto.AvaliacoesListaResponse;
+import com.vizin.dto.DecisaoExclusaoAvaliacaoRequest;
+import com.vizin.dto.SolicitacaoExclusaoAvaliacaoRequest;
+import com.vizin.dto.SolicitacaoExclusaoAvaliacaoResponse;
 import com.vizin.enums.StatusModeracao;
 import com.vizin.exception.AcessoNegadoException;
+import com.vizin.exception.ConflitoException;
 import com.vizin.exception.CredenciaisInvalidasException;
 import com.vizin.exception.RecursoNaoEncontradoException;
 import com.vizin.model.Avaliacao;
 import com.vizin.model.Empreendedor;
 import com.vizin.model.Servico;
+import com.vizin.model.SolicitacaoExclusaoAvaliacao;
 import com.vizin.model.Usuario;
 import com.vizin.repository.AvaliacaoRepository;
 import com.vizin.repository.EmpreendedorRepository;
 import com.vizin.repository.ServicoRepository;
+import com.vizin.repository.SolicitacaoExclusaoAvaliacaoRepository;
 import com.vizin.repository.UsuarioRepository;
 import com.vizin.security.ContextoAutenticacao;
 import com.vizin.security.UsuarioPrincipal;
@@ -23,15 +29,20 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class AvaliacaoService {
 
     private final AvaliacaoRepository avaliacaoRepository;
+    private final SolicitacaoExclusaoAvaliacaoRepository solicitacaoRepository;
     private final EmpreendedorRepository empreendedorRepository;
     private final ServicoRepository servicoRepository;
     private final UsuarioRepository usuarioRepository;
@@ -40,6 +51,7 @@ public class AvaliacaoService {
 
     public AvaliacaoService(
             AvaliacaoRepository avaliacaoRepository,
+            SolicitacaoExclusaoAvaliacaoRepository solicitacaoRepository,
             EmpreendedorRepository empreendedorRepository,
             ServicoRepository servicoRepository,
             UsuarioRepository usuarioRepository,
@@ -47,6 +59,7 @@ public class AvaliacaoService {
             NotificacaoService notificacaoService
     ) {
         this.avaliacaoRepository = avaliacaoRepository;
+        this.solicitacaoRepository = solicitacaoRepository;
         this.empreendedorRepository = empreendedorRepository;
         this.servicoRepository = servicoRepository;
         this.usuarioRepository = usuarioRepository;
@@ -74,13 +87,25 @@ public class AvaliacaoService {
     @Transactional(readOnly = true)
     public AvaliacoesListaResponse listarPorAlvo(String tipoBruto, Long alvoId) {
         String tipo = normalizarTipo(tipoBruto);
-        validarAlvoExiste(tipo, alvoId);
+        AlvoInfo alvo = validarAlvoExiste(tipo, alvoId);
 
         Optional<UsuarioPrincipal> optUser = contextoAutenticacao.obterUsuarioLogado();
         Long userId = optUser.map(UsuarioPrincipal::getId).orElse(null);
         boolean isAdmin = optUser.map(UsuarioPrincipal::isAdmin).orElse(false);
+        boolean ehDonoAlvo = userId != null && alvo.donoId() != null && alvo.donoId().equals(userId);
 
         List<Avaliacao> lista = avaliacaoRepository.findByTipoAlvoAndAlvoIdOrderByAtualizadoEmDescIdDesc(tipo, alvoId);
+
+        Set<Long> pendentesExclusao = lista.isEmpty()
+                ? Collections.emptySet()
+                : solicitacaoRepository
+                        .findByAvaliacaoIdInAndStatus(
+                                lista.stream().map(Avaliacao::getId).toList(),
+                                "PENDENTE"
+                        )
+                        .stream()
+                        .map(SolicitacaoExclusaoAvaliacao::getAvaliacaoId)
+                        .collect(Collectors.toSet());
 
         double soma = lista.stream().mapToInt(Avaliacao::getNota).sum();
         long total = lista.size();
@@ -88,19 +113,24 @@ public class AvaliacaoService {
                 ? 0.0
                 : BigDecimal.valueOf(soma / total).setScale(1, RoundingMode.HALF_UP).doubleValue();
 
-        AvaliacaoItemResponse minha = null;
         List<AvaliacaoItemResponse> itens = lista.stream()
-                .map(a -> AvaliacaoItemResponse.fromEntity(a, userId, isAdmin))
+                .map(a -> AvaliacaoItemResponse.fromEntity(
+                        a,
+                        userId,
+                        isAdmin,
+                        ehDonoAlvo,
+                        pendentesExclusao.contains(a.getId())
+                ))
                 .toList();
 
-        if (userId != null) {
-            minha = itens.stream()
-                    .filter(i -> userId.equals(i.usuarioId()))
-                    .findFirst()
-                    .orElse(null);
-        }
+        AvaliacaoItemResponse minha = userId == null
+                ? null
+                : itens.stream()
+                        .filter(i -> userId.equals(i.usuarioId()))
+                        .findFirst()
+                        .orElse(null);
 
-        return new AvaliacoesListaResponse(tipo, alvoId, media, total, minha, itens);
+        return new AvaliacoesListaResponse(tipo, alvoId, media, total, ehDonoAlvo, minha, itens);
     }
 
     @Transactional
@@ -139,12 +169,133 @@ public class AvaliacaoService {
                     "Nova avaliação (" + estrelas + ") • " + alvo.titulo(),
                     usuario.getNome() + ": \"" + entity.getComentario() + "\"",
                     tipo.equals("EMPREENDEDOR") ? "mural" : "servicos",
-                    null,
+                    "avaliacoes",
                     alvoId
             );
         }
 
         return listarPorAlvo(tipo, alvoId);
+    }
+
+    @Transactional
+    public SolicitacaoExclusaoAvaliacaoResponse solicitarExclusao(
+            Long avaliacaoId,
+            SolicitacaoExclusaoAvaliacaoRequest request
+    ) {
+        UsuarioPrincipal principal = contextoAutenticacao.obterUsuarioLogado()
+                .orElseThrow(() -> new CredenciaisInvalidasException("Faça login para solicitar a exclusão."));
+
+        Avaliacao avaliacao = avaliacaoRepository.findById(avaliacaoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Avaliação não encontrada."));
+
+        AlvoInfo alvo = validarAlvoExiste(avaliacao.getTipoAlvo(), avaliacao.getAlvoId());
+        if (alvo.donoId() == null || !alvo.donoId().equals(principal.getId())) {
+            throw new AcessoNegadoException(
+                    "Somente o empreendedor responsável por este negócio ou serviço pode solicitar a exclusão."
+            );
+        }
+
+        if (solicitacaoRepository.existsByAvaliacaoIdAndStatus(avaliacaoId, "PENDENTE")) {
+            throw new ConflitoException("Já existe uma solicitação de exclusão em análise para esta avaliação.");
+        }
+
+        Usuario solicitante = usuarioRepository.findById(principal.getId())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado."));
+
+        SolicitacaoExclusaoAvaliacao sol = new SolicitacaoExclusaoAvaliacao();
+        sol.setAvaliacaoId(avaliacao.getId());
+        sol.setTipoAlvo(avaliacao.getTipoAlvo());
+        sol.setAlvoId(avaliacao.getAlvoId());
+        sol.setAlvoTituloSnapshot(alvo.titulo());
+        sol.setAvaliacaoAutorSnapshot(avaliacao.getAutorNome());
+        sol.setAvaliacaoNotaSnapshot(avaliacao.getNota());
+        sol.setAvaliacaoComentarioSnapshot(avaliacao.getComentario());
+        sol.setSolicitanteUsuarioId(solicitante.getId());
+        sol.setSolicitanteNome(solicitante.getNome());
+        sol.setMotivo(request.motivo().trim());
+        sol.setStatus("PENDENTE");
+
+        SolicitacaoExclusaoAvaliacao salva = solicitacaoRepository.save(sol);
+
+        notificacaoService.notificarAdmins(
+                "ALERTA",
+                "Pedido de exclusão de avaliação • " + alvo.titulo(),
+                solicitante.getNome() + " solicitou remover o comentário de " + avaliacao.getAutorNome()
+                        + ". Motivo: " + salva.getMotivo(),
+                "moderacao",
+                "avaliacoes",
+                salva.getId()
+        );
+
+        return SolicitacaoExclusaoAvaliacaoResponse.fromEntity(salva);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SolicitacaoExclusaoAvaliacaoResponse> listarSolicitacoesExclusaoAdmin(String status, String busca) {
+        String filtroStatus = (status == null || status.isBlank()) ? null : status.trim().toUpperCase();
+        String filtroBusca = (busca == null || busca.isBlank()) ? null : busca.trim();
+        return solicitacaoRepository.listarParaAdmin(filtroStatus, filtroBusca)
+                .stream()
+                .map(SolicitacaoExclusaoAvaliacaoResponse::fromEntity)
+                .toList();
+    }
+
+    @Transactional
+    public SolicitacaoExclusaoAvaliacaoResponse decidirSolicitacaoExclusao(
+            Long solicitacaoId,
+            DecisaoExclusaoAvaliacaoRequest request
+    ) {
+        SolicitacaoExclusaoAvaliacao sol = solicitacaoRepository.findById(solicitacaoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Solicitação de exclusão não encontrada."));
+
+        String decisao = request.status().trim().toUpperCase();
+        if (!decisao.equals("APROVADA") && !decisao.equals("REJEITADA")) {
+            throw new IllegalArgumentException("Status inválido. Use APROVADA ou REJEITADA.");
+        }
+
+        String resposta = (request.respostaAdmin() != null && !request.respostaAdmin().isBlank())
+                ? request.respostaAdmin().trim()
+                : null;
+
+        Long avaliacaoId = sol.getAvaliacaoId();
+        sol.setStatus(decisao);
+        sol.setRespostaAdmin(resposta);
+        sol.setResolvidoEm(LocalDateTime.now());
+
+        if (decisao.equals("APROVADA")) {
+            sol.setAvaliacaoId(null);
+            solicitacaoRepository.saveAndFlush(sol);
+            if (avaliacaoId != null) {
+                solicitacaoRepository.desvincularPorAvaliacaoId(avaliacaoId);
+                if (avaliacaoRepository.existsById(avaliacaoId)) {
+                    avaliacaoRepository.deleteById(avaliacaoId);
+                }
+            }
+            notificacaoService.notificarUsuario(
+                    sol.getSolicitanteUsuarioId(),
+                    "STATUS",
+                    "Exclusão de avaliação aprovada • " + sol.getAlvoTituloSnapshot(),
+                    "O comentário de " + sol.getAvaliacaoAutorSnapshot() + " foi removido pela moderação."
+                            + (resposta != null ? " Observação: " + resposta : ""),
+                    sol.getTipoAlvo().equals("EMPREENDEDOR") ? "mural" : "servicos",
+                    "avaliacoes",
+                    sol.getAlvoId()
+            );
+        } else {
+            solicitacaoRepository.save(sol);
+            notificacaoService.notificarUsuario(
+                    sol.getSolicitanteUsuarioId(),
+                    "STATUS",
+                    "Pedido de exclusão de avaliação rejeitado • " + sol.getAlvoTituloSnapshot(),
+                    "A avaliação de " + sol.getAvaliacaoAutorSnapshot() + " foi mantida."
+                            + (resposta != null ? " Motivo: " + resposta : ""),
+                    sol.getTipoAlvo().equals("EMPREENDEDOR") ? "mural" : "servicos",
+                    "avaliacoes",
+                    sol.getAlvoId()
+            );
+        }
+
+        return SolicitacaoExclusaoAvaliacaoResponse.fromEntity(sol);
     }
 
     @Transactional
@@ -162,7 +313,8 @@ public class AvaliacaoService {
             throw new AcessoNegadoException("Você não tem permissão para remover esta avaliação.");
         }
 
-        avaliacaoRepository.delete(entity);
+        solicitacaoRepository.desvincularPorAvaliacaoId(entity.getId());
+        avaliacaoRepository.deleteById(entity.getId());
     }
 
     private String normalizarTipo(String tipoBruto) {

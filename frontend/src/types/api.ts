@@ -119,7 +119,10 @@ export interface MensagemResumo {
 export interface NotificacaoAcao {
   tab?: string;
   empreendedorId?: number;
-  secao?: 'empreendedores' | 'denuncias' | 'suporte';
+  secao?: 'empreendedores' | 'denuncias' | 'suporte' | 'avaliacoes';
+  alvoId?: number;
+  abrirAvaliacoes?: boolean;
+  tipoAvaliacao?: TipoAvaliacao;
   abrirChat?: boolean;
   statusFiltro?: StatusModeracao | '';
 }
@@ -144,7 +147,7 @@ export interface NotificacaoBackend {
   titulo: string;
   descricao: string;
   targetTab: string | null;
-  targetSecao: 'empreendedores' | 'denuncias' | 'suporte' | null;
+  targetSecao: 'empreendedores' | 'denuncias' | 'suporte' | 'avaliacoes' | null;
   referenciaId: number | null;
   lida: boolean;
   criadoEm: string;
@@ -214,6 +217,8 @@ export interface AvaliacaoItem {
   nota: number;
   comentario: string;
   podeExcluir: boolean;
+  podeSolicitarExclusao: boolean;
+  exclusaoSolicitada: boolean;
   criadoEm: string;
   atualizadoEm: string;
 }
@@ -223,6 +228,24 @@ export interface AvaliacoesListaResponse {
   alvoId: number;
   media: number;
   total: number;
+  ehDonoAlvo: boolean;
   minhaAvaliacao: AvaliacaoItem | null;
   avaliacoes: AvaliacaoItem[];
+}
+
+export interface SolicitacaoExclusaoAvaliacao {
+  id: number;
+  avaliacaoId: number | null;
+  tipoAlvo: TipoAvaliacao;
+  alvoId: number;
+  alvoTitulo: string;
+  avaliacaoAutor: string;
+  avaliacaoNota: number;
+  avaliacaoComentario: string;
+  solicitanteNome: string;
+  motivo: string;
+  status: 'PENDENTE' | 'APROVADA' | 'REJEITADA' | string;
+  respostaAdmin: string | null;
+  criadoEm: string;
+  resolvidoEm: string | null;
 }
