@@ -21,9 +21,21 @@ public class DenunciaServico {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "servico_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "servico_id")
     private Servico servico;
+
+    @Column(name = "servico_titulo_snapshot", length = 120)
+    private String servicoTituloSnapshot;
+
+    @Column(name = "servico_categoria_snapshot", length = 80)
+    private String servicoCategoriaSnapshot;
+
+    @Column(name = "nome_negocio_snapshot", length = 120)
+    private String nomeNegocioSnapshot;
+
+    @Column(name = "empreendedor_id_snapshot")
+    private Long empreendedorIdSnapshot;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "usuario_id")
@@ -64,6 +76,38 @@ public class DenunciaServico {
 
     public void setServico(Servico servico) {
         this.servico = servico;
+    }
+
+    public String getServicoTituloSnapshot() {
+        return servicoTituloSnapshot;
+    }
+
+    public void setServicoTituloSnapshot(String servicoTituloSnapshot) {
+        this.servicoTituloSnapshot = servicoTituloSnapshot;
+    }
+
+    public String getServicoCategoriaSnapshot() {
+        return servicoCategoriaSnapshot;
+    }
+
+    public void setServicoCategoriaSnapshot(String servicoCategoriaSnapshot) {
+        this.servicoCategoriaSnapshot = servicoCategoriaSnapshot;
+    }
+
+    public String getNomeNegocioSnapshot() {
+        return nomeNegocioSnapshot;
+    }
+
+    public void setNomeNegocioSnapshot(String nomeNegocioSnapshot) {
+        this.nomeNegocioSnapshot = nomeNegocioSnapshot;
+    }
+
+    public Long getEmpreendedorIdSnapshot() {
+        return empreendedorIdSnapshot;
+    }
+
+    public void setEmpreendedorIdSnapshot(Long empreendedorIdSnapshot) {
+        this.empreendedorIdSnapshot = empreendedorIdSnapshot;
     }
 
     public Usuario getUsuario() {

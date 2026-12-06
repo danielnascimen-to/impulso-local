@@ -12,7 +12,14 @@ public interface MensagemSuporteRepository extends JpaRepository<MensagemSuporte
     @Query("""
             SELECT m FROM MensagemSuporte m
             WHERE (:status IS NULL OR m.status = :status)
+              AND (
+                :busca IS NULL
+                OR LOWER(m.nome) LIKE LOWER(CONCAT('%', :busca, '%'))
+                OR LOWER(m.email) LIKE LOWER(CONCAT('%', :busca, '%'))
+                OR LOWER(m.assunto) LIKE LOWER(CONCAT('%', :busca, '%'))
+                OR LOWER(m.mensagem) LIKE LOWER(CONCAT('%', :busca, '%'))
+              )
             ORDER BY m.criadoEm DESC, m.id DESC
             """)
-    List<MensagemSuporte> listarPorStatus(@Param("status") String status);
+    List<MensagemSuporte> listarPorFiltros(@Param("status") String status, @Param("busca") String busca);
 }

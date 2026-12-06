@@ -185,8 +185,8 @@ export const api = {
       body: payload,
       auth: true
     }),
-  listarDenunciasAdmin: (status?: string) =>
-    request<DenunciaServico[]>(`/api/admin/denuncias-servicos${buildQuery({ status })}`, {
+  listarDenunciasAdmin: (params: { status?: string; busca?: string } = {}) =>
+    request<DenunciaServico[]>(`/api/admin/denuncias-servicos${buildQuery(params)}`, {
       auth: true
     }),
   atualizarStatusDenunciaAdmin: (id: number, status: string) =>
@@ -203,8 +203,8 @@ export const api = {
     request<void>('/api/notificacoes/marcar-todas-lidas', { method: 'PATCH', auth: true }),
   enviarSuporte: (payload: SuportePayload) =>
     request<SuporteMensagem>('/api/suporte', { method: 'POST', body: payload, auth: true }),
-  listarSuporteAdmin: (status?: string) =>
-    request<SuporteMensagem[]>(`/api/admin/suporte${buildQuery({ status })}`, { auth: true }),
+  listarSuporteAdmin: (params: { status?: string; busca?: string } = {}) =>
+    request<SuporteMensagem[]>(`/api/admin/suporte${buildQuery(params)}`, { auth: true }),
   atualizarStatusSuporteAdmin: (id: number, status: string) =>
     request<SuporteMensagem>(`/api/admin/suporte/${id}/status`, {
       method: 'PATCH',
@@ -212,7 +212,7 @@ export const api = {
       auth: true
     }),
   listarCursos: (params?: QueryParams) =>
-    request<PaginaResponse<Curso>>(`/api/cursos${buildQuery(params)}`),
+    request<PaginaResponse<Curso>>(`/api/cursos${buildQuery(params)}`, { auth: true }),
 
   // Moderação (ROLE_ADMIN)
   listarFilaModeracao: (params?: QueryParams) =>

@@ -187,10 +187,10 @@ export interface EmpreendedorFiltro {
 
 export interface DenunciaServico {
   id: number;
-  servicoId: number;
+  servicoId: number | null;
   servicoTitulo: string;
   servicoCategoria: string;
-  empreendedorId: number;
+  empreendedorId: number | null;
   nomeNegocio: string;
   denuncianteNome: string;
   motivo: string;

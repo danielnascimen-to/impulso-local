@@ -11,6 +11,7 @@ import {
 import { mergeUnique } from '../utils/filterHelpers';
 import { getInitials, getPlaceholderGradient, sanitizeImageUrl } from '../utils/imageHelpers';
 import { AutocompleteInput } from './AutocompleteInput';
+import { BrandLogo } from './BrandLogo';
 import { MuralCarousel } from './MuralCarousel';
 import { Pagination } from './Pagination';
 import { WhatsAppButton } from './WhatsAppButton';
@@ -167,12 +168,17 @@ export function MuralEmpreendedores({
   return (
     <section className="section">
       <div className="mural-intro-banner">
-        <span className="mural-intro-eyebrow">Diretório verificado de Niterói e região</span>
-        <h1>Mural de Empreendedores Locais</h1>
-        <p>
-          Descubra negócios verificados perto de você. Todos os perfis passam por
-          moderação antes da publicação.
-        </p>
+        <div className="mural-intro-copy">
+          <span className="mural-intro-eyebrow">Diretório verificado de Niterói e região</span>
+          <h1>Mural de Empreendedores Locais</h1>
+          <p>
+            Descubra negócios verificados perto de você. Todos os perfis passam por
+            moderação antes da publicação.
+          </p>
+        </div>
+        <div className="mural-intro-logo" aria-hidden="true">
+          <BrandLogo size={44} />
+        </div>
       </div>
 
       <MuralCarousel empreendedores={destaques} onVerServicos={onVerServicos} />

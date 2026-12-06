@@ -61,9 +61,10 @@ public class SuporteService {
     }
 
     @Transactional(readOnly = true)
-    public List<SuporteResponse> listarParaAdmin(String status) {
-        String filtro = (status == null || status.isBlank()) ? null : status.trim().toUpperCase();
-        return repository.listarPorStatus(filtro)
+    public List<SuporteResponse> listarParaAdmin(String status, String busca) {
+        String filtroStatus = (status == null || status.isBlank()) ? null : status.trim().toUpperCase();
+        String filtroBusca = (busca == null || busca.isBlank()) ? null : busca.trim();
+        return repository.listarPorFiltros(filtroStatus, filtroBusca)
                 .stream()
                 .map(SuporteResponse::fromEntity)
                 .toList();

@@ -10,6 +10,7 @@ import com.vizin.exception.RecursoNaoEncontradoException;
 import com.vizin.model.Empreendedor;
 import com.vizin.model.Servico;
 import com.vizin.repository.EmpreendedorRepository;
+import com.vizin.repository.DenunciaServicoRepository;
 import com.vizin.repository.ServicoRepository;
 import com.vizin.security.ContextoAutenticacao;
 import com.vizin.security.UsuarioPrincipal;
@@ -34,17 +35,20 @@ public class ServicoService {
     private final EmpreendedorRepository empreendedorRepository;
     private final ContextoAutenticacao contextoAutenticacao;
     private final NotificacaoService notificacaoService;
+    private final DenunciaServicoRepository denunciaServicoRepository;
 
     public ServicoService(
             ServicoRepository servicoRepository,
             EmpreendedorRepository empreendedorRepository,
             ContextoAutenticacao contextoAutenticacao,
-            NotificacaoService notificacaoService
+            NotificacaoService notificacaoService,
+            DenunciaServicoRepository denunciaServicoRepository
     ) {
         this.servicoRepository = servicoRepository;
         this.empreendedorRepository = empreendedorRepository;
         this.contextoAutenticacao = contextoAutenticacao;
         this.notificacaoService = notificacaoService;
+        this.denunciaServicoRepository = denunciaServicoRepository;
     }
 
     @Transactional(readOnly = true)
@@ -143,7 +147,14 @@ public class ServicoService {
         String nomeNegocio = servico.getEmpreendedor().getNomeNegocio();
         Long empId = servico.getEmpreendedor().getId();
 
-        servicoRepository.delete(servico);
+        denunciaServicoRepository.desvincularEResolverPorServico(
+                servico.getId(),
+                tituloRemovido,
+                servico.getCategoria(),
+                nomeNegocio,
+                empId
+        );
+        servicoRepository.deleteById(servico.getId());
 
         contextoAutenticacao.obterUsuarioLogado().ifPresent(principal -> {
             if (principal.isAdmin() && donoId != null && !donoId.equals(principal.getId())) {

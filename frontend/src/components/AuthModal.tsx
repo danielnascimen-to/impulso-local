@@ -46,7 +46,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>{modo === 'login' ? 'Entrar na plataforma' : 'Criar conta (18+)'}</h2>
+          <h2>{modo === 'login' ? 'Entrar na plataforma' : 'Criar conta'}</h2>
           <button type="button" className="icon-close" onClick={onClose} aria-label="Fechar">
             ✕
           </button>
@@ -130,7 +130,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
 
           {modo === 'register' && (
             <label>
-              Data de nascimento (obrigatório ter 18+ anos)
+              Data de nascimento (18+) (obrigatório ter 18+ anos)
               <input
                 type="date"
                 required

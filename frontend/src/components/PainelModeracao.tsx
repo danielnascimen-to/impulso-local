@@ -25,6 +25,20 @@ const STATUS_TABS: Array<{ value: StatusModeracao | ''; label: string }> = [
   { value: '', label: 'Todos' }
 ];
 
+const DENUNCIA_STATUS_TABS: Array<{ value: string; label: string }> = [
+  { value: 'ABERTA', label: 'Abertas' },
+  { value: 'RESOLVIDA', label: 'Resolvidas' },
+  { value: 'DESCARTADA', label: 'Descartadas' },
+  { value: '', label: 'Todas' }
+];
+
+const SUPORTE_STATUS_TABS: Array<{ value: string; label: string }> = [
+  { value: 'ABERTA', label: 'Abertas' },
+  { value: 'RESPONDIDA', label: 'Respondidas' },
+  { value: 'ARQUIVADA', label: 'Arquivadas' },
+  { value: '', label: 'Todas' }
+];
+
 export interface ModeracaoNavInicial {
   secao?: 'empreendedores' | 'denuncias' | 'suporte';
   statusFiltro?: StatusModeracao | '';
@@ -58,6 +72,18 @@ function formatarDataHora(iso?: string): string {
   } catch {
     return '';
   }
+}
+
+function denunciaBadgeClass(status: string): string {
+  if (status === 'RESOLVIDA') return 'badge badge-approved';
+  if (status === 'DESCARTADA') return 'badge badge-ramo';
+  return 'badge badge-rejected';
+}
+
+function suporteBadgeClass(status: string): string {
+  if (status === 'RESPONDIDA') return 'badge badge-approved';
+  if (status === 'ARQUIVADA') return 'badge badge-ramo';
+  return 'badge badge-pending';
 }
 
 export function PainelModeracao({
@@ -96,13 +122,25 @@ export function PainelModeracao({
   const [carregandoServicosId, setCarregandoServicosId] = useState<number | null>(null);
   const [processandoId, setProcessandoId] = useState<number | null>(null);
 
+  // Denúncias: filtros + busca + contador de abertas
+  const [statusDenuncia, setStatusDenuncia] = useState<string>('ABERTA');
+  const [buscaDenuncia, setBuscaDenuncia] = useState('');
+  const [buscaDenunciaAplicada, setBuscaDenunciaAplicada] = useState('');
   const [denuncias, setDenuncias] = useState<DenunciaServico[]>([]);
+  const [denunciasAbertasCount, setDenunciasAbertasCount] = useState(0);
   const [loadingDenuncias, setLoadingDenuncias] = useState(false);
 
+  // Suporte: filtros + busca + contador de abertas
+  const [statusSuporte, setStatusSuporte] = useState<string>('ABERTA');
+  const [buscaSuporte, setBuscaSuporte] = useState('');
+  const [buscaSuporteAplicada, setBuscaSuporteAplicada] = useState('');
   const [suporteLista, setSuporteLista] = useState<SuporteMensagem[]>([]);
+  const [suporteAbertasCount, setSuporteAbertasCount] = useState(0);
   const [loadingSuporte, setLoadingSuporte] = useState(false);
 
   const carregarReqIdRef = useRef(0);
+  const denunciasReqIdRef = useRef(0);
+  const suporteReqIdRef = useRef(0);
 
   const carregar = useCallback(async () => {
     const reqId = ++carregarReqIdRef.current;
@@ -127,29 +165,68 @@ export function PainelModeracao({
     }
   }, [statusFiltro, buscaAplicada, page]);
 
-  const carregarDenuncias = useCallback(async () => {
-    setLoadingDenuncias(true);
+  const atualizarContadoresAbertos = useCallback(async () => {
     try {
-      const lista = await api.listarDenunciasAdmin('ABERTA');
-      setDenuncias(Array.isArray(lista) ? lista : []);
-    } catch (err) {
-      setErro(getErrorMessage(err));
-    } finally {
-      setLoadingDenuncias(false);
+      const [abertasDen, abertasSup] = await Promise.all([
+        api.listarDenunciasAdmin({ status: 'ABERTA' }),
+        api.listarSuporteAdmin({ status: 'ABERTA' })
+      ]);
+      setDenunciasAbertasCount(Array.isArray(abertasDen) ? abertasDen.length : 0);
+      setSuporteAbertasCount(Array.isArray(abertasSup) ? abertasSup.length : 0);
+    } catch {
+      // Silencioso para não sobrescrever erros principais
     }
   }, []);
 
-  const carregarSuporte = useCallback(async () => {
-    setLoadingSuporte(true);
+  const carregarDenuncias = useCallback(async () => {
+    const reqId = ++denunciasReqIdRef.current;
+    setLoadingDenuncias(true);
+    setErro('');
     try {
-      const lista = await api.listarSuporteAdmin('ABERTA');
-      setSuporteLista(Array.isArray(lista) ? lista : []);
+      const lista = await api.listarDenunciasAdmin({
+        status: statusDenuncia,
+        busca: buscaDenunciaAplicada
+      });
+      if (reqId !== denunciasReqIdRef.current) return;
+      const normalizada = Array.isArray(lista) ? lista : [];
+      setDenuncias(normalizada);
+      if (statusDenuncia === 'ABERTA' && !buscaDenunciaAplicada) {
+        setDenunciasAbertasCount(normalizada.length);
+      }
     } catch (err) {
+      if (reqId !== denunciasReqIdRef.current) return;
       setErro(getErrorMessage(err));
     } finally {
-      setLoadingSuporte(false);
+      if (reqId === denunciasReqIdRef.current) {
+        setLoadingDenuncias(false);
+      }
     }
-  }, []);
+  }, [statusDenuncia, buscaDenunciaAplicada]);
+
+  const carregarSuporte = useCallback(async () => {
+    const reqId = ++suporteReqIdRef.current;
+    setLoadingSuporte(true);
+    setErro('');
+    try {
+      const lista = await api.listarSuporteAdmin({
+        status: statusSuporte,
+        busca: buscaSuporteAplicada
+      });
+      if (reqId !== suporteReqIdRef.current) return;
+      const normalizada = Array.isArray(lista) ? lista : [];
+      setSuporteLista(normalizada);
+      if (statusSuporte === 'ABERTA' && !buscaSuporteAplicada) {
+        setSuporteAbertasCount(normalizada.length);
+      }
+    } catch (err) {
+      if (reqId !== suporteReqIdRef.current) return;
+      setErro(getErrorMessage(err));
+    } finally {
+      if (reqId === suporteReqIdRef.current) {
+        setLoadingSuporte(false);
+      }
+    }
+  }, [statusSuporte, buscaSuporteAplicada]);
 
   useEffect(() => {
     carregar();
@@ -157,8 +234,15 @@ export function PainelModeracao({
 
   useEffect(() => {
     carregarDenuncias();
+  }, [carregarDenuncias]);
+
+  useEffect(() => {
     carregarSuporte();
-  }, [carregarDenuncias, carregarSuporte]);
+  }, [carregarSuporte]);
+
+  useEffect(() => {
+    atualizarContadoresAbertos();
+  }, [atualizarContadoresAbertos]);
 
   useEffect(() => {
     if (!navInicial) return;
@@ -179,13 +263,17 @@ export function PainelModeracao({
     }
 
     if (navInicial.secao === 'denuncias') {
-      carregarDenuncias();
+      setStatusDenuncia('ABERTA');
+      setBuscaDenuncia('');
+      setBuscaDenunciaAplicada('');
     } else if (navInicial.secao === 'suporte') {
-      carregarSuporte();
+      setStatusSuporte('ABERTA');
+      setBuscaSuporte('');
+      setBuscaSuporteAplicada('');
     }
 
     onConsumeNavInicial?.();
-  }, [navInicial, onConsumeNavInicial, carregarDenuncias, carregarSuporte]);
+  }, [navInicial, onConsumeNavInicial]);
 
   useEffect(() => {
     if (!chatAbertoId || loading) return;
@@ -212,7 +300,7 @@ export function PainelModeracao({
     }
   }
 
-  async function excluirServicoAdmin(servicoId: number, titulo: string, empId?: number) {
+  async function excluirServicoAdmin(servicoId: number, titulo: string, empId?: number | null) {
     if (!window.confirm(`Excluir definitivamente o produto/serviço "${titulo}"?`)) {
       return;
     }
@@ -221,14 +309,16 @@ export function PainelModeracao({
     setFeedback('');
     try {
       await api.deletarServico(servicoId);
-      setFeedback(`Serviço "${titulo}" excluído pela moderação.`);
+      setFeedback(
+        `Serviço "${titulo}" excluído pela moderação. As denúncias vinculadas foram registradas como RESOLVIDA no histórico.`
+      );
       if (empId) {
         setServicosPorEmp((prev) => ({
           ...prev,
           [empId]: (prev[empId] || []).filter((s) => s.id !== servicoId)
         }));
       }
-      await carregarDenuncias();
+      await Promise.all([carregarDenuncias(), atualizarContadoresAbertos()]);
     } catch (err) {
       setErro(getErrorMessage(err));
     } finally {
@@ -236,14 +326,18 @@ export function PainelModeracao({
     }
   }
 
-  async function descartarDenuncia(denuncia: DenunciaServico) {
+  async function atualizarDenuncia(denuncia: DenunciaServico, novoStatus: 'ABERTA' | 'DESCARTADA') {
     setProcessandoId(denuncia.id);
     setErro('');
     setFeedback('');
     try {
-      await api.atualizarStatusDenunciaAdmin(denuncia.id, 'DESCARTADA');
-      setFeedback(`Denúncia #${denuncia.id} marcada como descartada.`);
-      await carregarDenuncias();
+      await api.atualizarStatusDenunciaAdmin(denuncia.id, novoStatus);
+      setFeedback(
+        novoStatus === 'DESCARTADA'
+          ? `Denúncia #${denuncia.id} marcada como descartada e salva no histórico.`
+          : `Denúncia #${denuncia.id} reaberta para análise.`
+      );
+      await Promise.all([carregarDenuncias(), atualizarContadoresAbertos()]);
     } catch (err) {
       setErro(getErrorMessage(err));
     } finally {
@@ -251,16 +345,17 @@ export function PainelModeracao({
     }
   }
 
-  async function atualizarSuporte(item: SuporteMensagem, status: 'RESPONDIDA' | 'ARQUIVADA') {
+  async function atualizarSuporte(
+    item: SuporteMensagem,
+    status: 'ABERTA' | 'RESPONDIDA' | 'ARQUIVADA'
+  ) {
     setProcessandoId(item.id);
     setErro('');
     setFeedback('');
     try {
       await api.atualizarStatusSuporteAdmin(item.id, status);
-      setFeedback(
-        `Ticket #${item.id} (${item.assunto}) marcado como ${status.toLowerCase()}.`
-      );
-      await carregarSuporte();
+      setFeedback(`Ticket #${item.id} (${item.assunto}) atualizado para ${status}.`);
+      await Promise.all([carregarSuporte(), atualizarContadoresAbertos()]);
     } catch (err) {
       setErro(getErrorMessage(err));
     } finally {
@@ -315,7 +410,8 @@ export function PainelModeracao({
         <div>
           <h1>Painel de Moderação (Admin)</h1>
           <p>
-            Revise cadastros, gerencie produtos/serviços, analise denúncias e responda o suporte.
+            Revise cadastros, gerencie produtos/serviços, acompanhe o histórico de denúncias e
+            responda o suporte.
           </p>
         </div>
       </div>
@@ -331,24 +427,20 @@ export function PainelModeracao({
         <button
           type="button"
           className={secao === 'denuncias' ? 'chip active' : 'chip'}
-          onClick={() => {
-            setSecao('denuncias');
-            carregarDenuncias();
-          }}
+          onClick={() => setSecao('denuncias')}
         >
           Denúncias de Serviços
-          {denuncias.length > 0 && <span className="notif-badge">{denuncias.length}</span>}
+          {denunciasAbertasCount > 0 && (
+            <span className="notif-badge">{denunciasAbertasCount}</span>
+          )}
         </button>
         <button
           type="button"
           className={secao === 'suporte' ? 'chip active' : 'chip'}
-          onClick={() => {
-            setSecao('suporte');
-            carregarSuporte();
-          }}
+          onClick={() => setSecao('suporte')}
         >
           Suporte / Dúvidas
-          {suporteLista.length > 0 && <span className="notif-badge">{suporteLista.length}</span>}
+          {suporteAbertasCount > 0 && <span className="notif-badge">{suporteAbertasCount}</span>}
         </button>
       </div>
 
@@ -356,109 +448,237 @@ export function PainelModeracao({
       {erro && <div className="alert alert-error">{erro}</div>}
 
       {secao === 'suporte' ? (
-        loadingSuporte ? (
-          <div className="state-box">Carregando mensagens do suporte...</div>
-        ) : suporteLista.length === 0 ? (
-          <div className="state-box">Nenhuma dúvida pendente no suporte.</div>
-        ) : (
-          <div className="stack-list">
-            {suporteLista.map((item) => (
-              <article key={item.id} className="moderation-card">
-                <div className="moderation-info">
-                  <div className="card-top">
-                    <h3>
-                      #{item.id} — {item.assunto}
-                    </h3>
-                    <span className="badge badge-pending">{item.status}</span>
-                  </div>
-                  <p className="card-subtitle">
-                    De: <strong>{item.nome}</strong> • {item.email} •{' '}
-                    {formatarDataHora(item.criadoEm)}
-                  </p>
-                  <p className="servico-mini-desc" style={{ marginTop: '0.5rem' }}>
-                    {item.mensagem}
-                  </p>
-                </div>
+        <>
+          <div className="moderation-toolbar">
+            <div className="chip-row">
+              {SUPORTE_STATUS_TABS.map((tab) => (
+                <button
+                  key={tab.label}
+                  type="button"
+                  className={statusSuporte === tab.value ? 'chip active' : 'chip'}
+                  onClick={() => setStatusSuporte(tab.value)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
 
-                <div className="moderation-actions">
-                  <a
-                    href={`mailto:${item.email}?subject=${encodeURIComponent(`Suporte Vizin — Re: ${item.assunto}`)}`}
-                    className="btn btn-secondary"
-                  >
-                    Responder por e-mail
-                  </a>
-                  <button
-                    type="button"
-                    className="btn btn-approve"
-                    disabled={processandoId === item.id}
-                    onClick={() => atualizarSuporte(item, 'RESPONDIDA')}
-                  >
-                    Concluir
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    disabled={processandoId === item.id}
-                    onClick={() => atualizarSuporte(item, 'ARQUIVADA')}
-                  >
-                    Arquivar
-                  </button>
-                </div>
-              </article>
-            ))}
+            <form
+              className="inline-search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setBuscaSuporteAplicada(buscaSuporte);
+              }}
+            >
+              <input
+                type="search"
+                placeholder="Buscar por nome, e-mail, assunto ou mensagem..."
+                value={buscaSuporte}
+                onChange={(e) => setBuscaSuporte(e.target.value)}
+              />
+              {buscaSuporteAplicada && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    setBuscaSuporte('');
+                    setBuscaSuporteAplicada('');
+                  }}
+                >
+                  Limpar
+                </button>
+              )}
+              <button type="submit" className="btn btn-primary">
+                Buscar
+              </button>
+            </form>
           </div>
-        )
-      ) : secao === 'denuncias' ? (
-        loadingDenuncias ? (
-          <div className="state-box">Carregando denúncias abertas...</div>
-        ) : denuncias.length === 0 ? (
-          <div className="state-box">Nenhuma denúncia em aberto no momento.</div>
-        ) : (
-          <div className="stack-list">
-            {denuncias.map((d) => (
-              <article key={d.id} className="moderation-card">
-                <div className="moderation-info">
-                  <div className="card-top">
-                    <h3>
-                      Denúncia #{d.id} — {d.servicoTitulo}
-                    </h3>
-                    <span className="badge badge-rejected">{d.motivo}</span>
-                  </div>
-                  <p className="card-subtitle">
-                    Negócio: <strong>{d.nomeNegocio}</strong> • Categoria: {d.servicoCategoria} •
-                    Denunciado por: {d.denuncianteNome}
-                  </p>
-                  {d.detalhes && (
-                    <div className="rejection-box">
-                      <strong>Detalhes:</strong> {d.detalhes}
+
+          {loadingSuporte ? (
+            <div className="state-box">Carregando histórico do suporte...</div>
+          ) : suporteLista.length === 0 ? (
+            <div className="state-box">
+              Nenhuma mensagem de suporte encontrada para este filtro.
+            </div>
+          ) : (
+            <div className="stack-list">
+              {suporteLista.map((item) => (
+                <article key={item.id} className="moderation-card">
+                  <div className="moderation-info">
+                    <div className="card-top">
+                      <h3>
+                        #{item.id} — {item.assunto}
+                      </h3>
+                      <span className={suporteBadgeClass(item.status)}>{item.status}</span>
                     </div>
-                  )}
-                </div>
+                    <p className="card-subtitle">
+                      De: <strong>{item.nome}</strong> • {item.email} •{' '}
+                      {formatarDataHora(item.criadoEm)}
+                    </p>
+                    <p className="servico-mini-desc" style={{ marginTop: '0.5rem' }}>
+                      {item.mensagem}
+                    </p>
+                  </div>
 
-                <div className="moderation-actions">
-                  <button
-                    type="button"
-                    className="btn btn-danger"
-                    disabled={processandoId === d.servicoId || processandoId === d.id}
-                    onClick={() =>
-                      excluirServicoAdmin(d.servicoId, d.servicoTitulo, d.empreendedorId)
-                    }
-                  >
-                    Excluir serviço
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    disabled={processandoId === d.id}
-                    onClick={() => descartarDenuncia(d)}
-                  >
-                    Descartar denúncia
-                  </button>
-                </div>
-              </article>
-            ))}
+                  <div className="moderation-actions">
+                    <a
+                      href={`mailto:${item.email}?subject=${encodeURIComponent(`Suporte Vizin — Re: ${item.assunto}`)}`}
+                      className="btn btn-secondary"
+                    >
+                      Responder por e-mail
+                    </a>
+                    {item.status !== 'RESPONDIDA' && (
+                      <button
+                        type="button"
+                        className="btn btn-approve"
+                        disabled={processandoId === item.id}
+                        onClick={() => atualizarSuporte(item, 'RESPONDIDA')}
+                      >
+                        Concluir
+                      </button>
+                    )}
+                    {item.status !== 'ARQUIVADA' && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        disabled={processandoId === item.id}
+                        onClick={() => atualizarSuporte(item, 'ARQUIVADA')}
+                      >
+                        Arquivar
+                      </button>
+                    )}
+                    {item.status !== 'ABERTA' && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        disabled={processandoId === item.id}
+                        onClick={() => atualizarSuporte(item, 'ABERTA')}
+                      >
+                        Reabrir
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </>
+      ) : secao === 'denuncias' ? (
+        <>
+          <div className="moderation-toolbar">
+            <div className="chip-row">
+              {DENUNCIA_STATUS_TABS.map((tab) => (
+                <button
+                  key={tab.label}
+                  type="button"
+                  className={statusDenuncia === tab.value ? 'chip active' : 'chip'}
+                  onClick={() => setStatusDenuncia(tab.value)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <form
+              className="inline-search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setBuscaDenunciaAplicada(buscaDenuncia);
+              }}
+            >
+              <input
+                type="search"
+                placeholder="Buscar por serviço, negócio, motivo ou denunciante..."
+                value={buscaDenuncia}
+                onChange={(e) => setBuscaDenuncia(e.target.value)}
+              />
+              {buscaDenunciaAplicada && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    setBuscaDenuncia('');
+                    setBuscaDenunciaAplicada('');
+                  }}
+                >
+                  Limpar
+                </button>
+              )}
+              <button type="submit" className="btn btn-primary">
+                Buscar
+              </button>
+            </form>
           </div>
-        )
+
+          {loadingDenuncias ? (
+            <div className="state-box">Carregando histórico de denúncias...</div>
+          ) : denuncias.length === 0 ? (
+            <div className="state-box">Nenhuma denúncia encontrada para este filtro.</div>
+          ) : (
+            <div className="stack-list">
+              {denuncias.map((d) => (
+                <article key={d.id} className="moderation-card">
+                  <div className="moderation-info">
+                    <div className="card-top">
+                      <h3>
+                        Denúncia #{d.id} — {d.servicoTitulo}
+                      </h3>
+                      <span className={denunciaBadgeClass(d.status)}>{d.status}</span>
+                    </div>
+                    <p className="card-subtitle">
+                      Negócio: <strong>{d.nomeNegocio}</strong> • Categoria: {d.servicoCategoria} •
+                      Motivo: <strong>{d.motivo}</strong>
+                    </p>
+                    <p className="small-meta">
+                      Denunciado por: {d.denuncianteNome} • {formatarDataHora(d.criadoEm)}
+                      {d.servicoId === null ? ' • Serviço removido do catálogo' : ''}
+                    </p>
+                    {d.detalhes && (
+                      <div className="rejection-box">
+                        <strong>Detalhes:</strong> {d.detalhes}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="moderation-actions">
+                    {d.servicoId !== null && (
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        disabled={processandoId === d.servicoId || processandoId === d.id}
+                        onClick={() =>
+                          excluirServicoAdmin(d.servicoId!, d.servicoTitulo, d.empreendedorId)
+                        }
+                      >
+                        Excluir serviço
+                      </button>
+                    )}
+                    {d.status === 'ABERTA' && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        disabled={processandoId === d.id}
+                        onClick={() => atualizarDenuncia(d, 'DESCARTADA')}
+                      >
+                        Descartar denúncia
+                      </button>
+                    )}
+                    {d.status === 'DESCARTADA' && d.servicoId !== null && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        disabled={processandoId === d.id}
+                        onClick={() => atualizarDenuncia(d, 'ABERTA')}
+                      >
+                        Reabrir
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </>
       ) : (
         <>
           <div className="moderation-toolbar">

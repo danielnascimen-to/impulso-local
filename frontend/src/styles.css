@@ -3104,8 +3104,32 @@ h3,
   background: var(--surface);
   border: 1px solid var(--border);
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.mural-intro-copy {
+  display: flex;
   flex-direction: column;
   gap: 0.35rem;
+}
+
+.mural-intro-logo {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.9rem 1.35rem;
+  border-radius: 14px;
+  background: #0B2B26;
+  border: 1px solid rgba(18, 183, 106, 0.28);
+  box-shadow: 0 10px 24px rgba(11, 43, 38, 0.16);
+}
+
+[data-theme='dark'] .mural-intro-logo {
+  background: #08201C;
+  border-color: rgba(22, 198, 116, 0.35);
 }
 
 .mural-intro-eyebrow {
@@ -3402,6 +3426,16 @@ h3,
 }
 
 @media (max-width: 768px) {
+  .mural-intro-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .mural-intro-logo {
+    padding: 0.65rem 1rem;
+  }
+
   .footer-grid {
     grid-template-columns: 1fr;
     gap: 1.4rem;

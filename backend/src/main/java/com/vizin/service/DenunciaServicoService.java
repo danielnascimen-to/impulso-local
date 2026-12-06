@@ -58,6 +58,10 @@ public class DenunciaServicoService {
 
         DenunciaServico denuncia = new DenunciaServico();
         denuncia.setServico(servico);
+        denuncia.setServicoTituloSnapshot(servico.getTitulo());
+        denuncia.setServicoCategoriaSnapshot(servico.getCategoria());
+        denuncia.setNomeNegocioSnapshot(servico.getEmpreendedor().getNomeNegocio());
+        denuncia.setEmpreendedorIdSnapshot(servico.getEmpreendedor().getId());
         denuncia.setUsuario(usuario);
         denuncia.setMotivo(request.motivo().trim());
         denuncia.setDetalhes(
@@ -80,9 +84,10 @@ public class DenunciaServicoService {
     }
 
     @Transactional(readOnly = true)
-    public List<DenunciaServicoResponse> listarParaAdmin(String status) {
-        String filtro = (status == null || status.isBlank()) ? null : status.trim().toUpperCase();
-        return denunciaRepository.listarComDetalhes(filtro)
+    public List<DenunciaServicoResponse> listarParaAdmin(String status, String busca) {
+        String filtroStatus = (status == null || status.isBlank()) ? null : status.trim().toUpperCase();
+        String filtroBusca = (busca == null || busca.isBlank()) ? null : busca.trim();
+        return denunciaRepository.listarComDetalhes(filtroStatus, filtroBusca)
                 .stream()
                 .map(DenunciaServicoResponse::fromEntity)
                 .toList();

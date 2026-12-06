@@ -36,9 +36,10 @@ public class DenunciaServicoController {
 
     @GetMapping("/api/admin/denuncias-servicos")
     public ResponseEntity<List<DenunciaServicoResponse>> listarParaAdmin(
-            @RequestParam(required = false) String status
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String busca
     ) {
-        return ResponseEntity.ok(service.listarParaAdmin(status));
+        return ResponseEntity.ok(service.listarParaAdmin(status, busca));
     }
 
     @PatchMapping("/api/admin/denuncias-servicos/{id}/status")

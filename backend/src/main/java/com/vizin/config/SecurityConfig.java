@@ -121,7 +121,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/mensagens-moderacao/**").hasAnyRole("USER", "ADMIN")
                         .requestMatchers("/api/notificacoes/**").hasAnyRole("USER", "ADMIN")
 
-                        .requestMatchers(HttpMethod.GET, "/api/empreendedores/**", "/api/servicos/**", "/api/cursos/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/cursos/**").hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/empreendedores/**", "/api/servicos/**").permitAll()
 
                         .requestMatchers(HttpMethod.POST, "/api/cursos/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/cursos/**").hasRole("ADMIN")

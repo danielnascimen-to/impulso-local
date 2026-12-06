@@ -33,9 +33,10 @@ public class SuporteController {
 
     @GetMapping("/api/admin/suporte")
     public ResponseEntity<List<SuporteResponse>> listarParaAdmin(
-            @RequestParam(required = false) String status
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String busca
     ) {
-        return ResponseEntity.ok(service.listarParaAdmin(status));
+        return ResponseEntity.ok(service.listarParaAdmin(status, busca));
     }
 
     @PatchMapping("/api/admin/suporte/{id}/status")

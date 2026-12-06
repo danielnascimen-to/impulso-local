@@ -143,7 +143,7 @@ function AppContent() {
   }, []);
 
   const precisaLogin =
-    (activeTab === 'meus' && !isAuthenticated) ||
+    ((activeTab === 'meus' || activeTab === 'cursos') && !isAuthenticated) ||
     ((activeTab === 'moderacao' || activeTab === 'usuarios') && !isAdmin);
 
   return (
@@ -173,7 +173,9 @@ function AppContent() {
             <p>
               {isAuthenticated
                 ? 'Esta área é restrita a administradores.'
-                : 'Faça login para acessar esta página.'}
+                : activeTab === 'cursos'
+                  ? 'Faça login ou crie sua conta gratuita para acessar os cursos de capacitação.'
+                  : 'Faça login para acessar esta página.'}
             </p>
             <div className="restricted-actions">
               {!isAuthenticated && (
@@ -213,7 +215,7 @@ function AppContent() {
                 onVoltarMural={handleVoltarAoMural}
               />
             )}
-            {activeTab === 'cursos' && <CatalogoCursos />}
+            {activeTab === 'cursos' && isAuthenticated && <CatalogoCursos />}
             {activeTab === 'meus' && isAuthenticated && (
               <MeusNegocios
                 unreadMap={unreadMap}
